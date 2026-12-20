@@ -29,6 +29,16 @@ sleep 30 & other=$!
 check "it leaves an unrelated process alone" "$(kill -0 "$other" 2>/dev/null && echo alive)" alive
 kill "$other" 2>/dev/null
 
+# The report must name who took the focus and for how long.
+t=$(mktemp -d) || exit 1
+printf '%s\n' '{"event":"lock","front":"x","t":100}' '{"event":"focus","call":"activate","ms":50,"t":100.05}' \
+  '{"event":"lost","to":"com.apple.finder","t":110}' '{"event":"focus","call":"activate","ms":400,"t":110.4}' \
+  '{"event":"lost","to":"com.apple.dock","t":120}' '{"event":"unlock","t":160}' > "$t/log"
+check "the report lists focus losses" "$(./try.sh --report "$t/log" 2>/dev/null | paste -sd'|' -)" "lost focus to com.apple.finder after 10 s, back in 400 ms|lost focus to com.apple.dock after 20 s, NOT back before unlocking"
+printf '%s\n' '{"event":"lock","front":"x","t":100}' '{"event":"unlock","t":160}' > "$t/log"
+check "a clean run says so" "$(./try.sh --report "$t/log" 2>/dev/null)" "never lost focus"
+rm -rf "${t:?}"
+
 # Without a watchdog the app must refuse to lock.
 ./run.sh --build; check "the app builds" "$?" 0
 t=$(mktemp -d)
