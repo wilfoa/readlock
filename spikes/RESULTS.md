@@ -15,7 +15,8 @@ Real interactive sessions in bypass permission mode, with Amir's other plugins o
 - **`Stop` hook, 20-second wait:** pass. Claude fixed the file, then stopped normally.
 - **`AskUserQuestion`:** pass both ways. With `additionalContext` the original question shows first and Claude then asks again. With `deny` Claude asks once, with the fix included, so use `deny`.
 - **Esc during a wait:** Claude Code sends the hook TERM and the session accepts a new prompt. Esc therefore skips a lock that is waiting for a call to end.
-- **3-hour wait with a sleep:** running.
+- **3-hour wait:** pass. The hook held the session for 10,801 seconds, then Claude fixed the file and stopped normally.
+- **Mac sleep during a wait:** not tested yet. The Mac stayed awake for the whole 3-hour run, so this has its own run.
 
 ## The questions
 

@@ -1,5 +1,6 @@
 #!/usr/bin/expect -f
-# usage: drive.exp <test folder> <stop|ask-context|ask-deny|esc> <hold seconds>
+# usage: drive.exp <test folder> <stop|sleep|ask-context|ask-deny|esc> <hold seconds>
+# sleep is stop, but it answers a minute after the Mac wakes instead of waiting out the hold.
 # Drives a real interactive Claude Code session. Prints one "key=value" line per finding.
 set dir [file normalize [lindex $argv 0]]; set scenario [lindex $argv 1]; set hold [lindex $argv 2]
 set here [file dirname [file normalize [info script]]]
@@ -30,6 +31,14 @@ proc pump {} {
   }
   if {[clock seconds] - $beat >= 60} { set beat [clock seconds]; set h [open $dir/beat.log a]; puts $h $beat; close $h }
 }
+proc hold_until_woken {s} {
+  set now [clock seconds]; set end [expr {$now + $s}]
+  while {$now < $end} {
+    pump
+    set gap [expr {[clock seconds] - $now}]; incr now $gap
+    if {$gap > 60} { say slept $gap; set end [expr {$now + 60}] }
+  }
+}
 proc hold_for {s} { set end [expr {[clock seconds] + $s}]; while {[clock seconds] < $end} { pump } }
 proc wait_until {what limit cond} {
   set end [expr {[clock seconds] + $limit}]
@@ -45,10 +54,10 @@ set prompt [expr {[string match ask-* $scenario] ? $ask : "Write plan.md contain
 cd $dir/work
 spawn claude $prompt --plugin-dir $here --strict-mcp-config --permission-mode bypassPermissions --tools "Write,AskUserQuestion" --model sonnet
 
-if {$scenario eq "stop"} {
+if {$scenario in {stop sleep}} {
   wait_until "the Stop hook" 180 {[file exists $dir/in-Stop.json]}
   say before [string trim [slurp $dir/work/plan.md]]
-  hold_for $hold
+  if {$scenario eq "sleep"} { hold_until_woken $hold } else { hold_for $hold }
   answer Stop {{"decision":"block","reason":"The user reviewed plan.md and wants one fix: it should say final instead of draft."}}
   wait_until "the fix" 180 {[string trim [slurp $dir/work/plan.md]] eq "final"}
   say after final
