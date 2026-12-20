@@ -36,4 +36,7 @@ Five real documents, 698 to 11,254 words, two models.
 - **Why guessing works:** tone. False claims sound overstated and true ones sound hedged. Removing Amir's messages changed nothing (92% and 88%). One claim at a time, with no others to compare, still gave 22 of 26.
 - **Matched pairs** (a true and a false version with the same tone, one picked at random) was an extra attempt, not in the plan. Better, but still over the limit.
 - **What that means for the game:** with six claims and one miss allowed, someone who guesses 50% right passes 6% of the time. At 65% it's 23%, at 77% it's 50%, and at 90% it's 85%. The guesser here is a language model; people haven't been measured.
-- **Fairness, judged by Amir:** not run yet.
+- **Fairness, judged by Amir:** **fail**. 19 of 32 fair (59%, limit 80%), 12 unfair, 1 trivial. These were the sonnet matched pairs for three documents, and none of the three reached 80%: 7 of 11, 7 of 11, 5 of 10.
+  - Claims: 12 of 19 fair. When the first wording was false, 5 of 8 were unfair. When it was true, 2 of 11 were.
+  - Decisions: 7 of 13 fair. Of the 4 where the document gives no reason for its choice, 3 were unfair.
+  - He saw only the quoted line, and was told to mark an item unfair if he couldn't tell from it. In the game the document is open beside the claims, so this may be harsher than real use. His reasons weren't collected.
