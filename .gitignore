@@ -10,3 +10,4 @@ spikes/lock/build/
 .superpowers/
 .claude/worktrees/
 .worktrees/
+__pycache__/
