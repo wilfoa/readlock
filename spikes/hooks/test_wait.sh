@@ -1,0 +1,31 @@
+#!/bin/bash
+cd "$(dirname "$0")" || exit 1
+fail=0
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$3', got '$2'"; fail=1; fi; }
+export SPIKE_DIR; SPIKE_DIR=$(mktemp -d)
+
+echo '{"stop_hook_active":false,"n":1}' | ./wait.sh Stop > "$SPIKE_DIR/out" & pid=$!
+for _ in $(seq 50); do [ -e "$SPIKE_DIR/in-Stop.json" ] && break; sleep 0.1; done
+check "the input is saved" "$(jq -r .n "$SPIKE_DIR/in-Stop.json" 2>/dev/null)" 1
+check "its pid is recorded" "$(cat "$SPIKE_DIR/pid-Stop" 2>/dev/null)" "$pid"
+check "it is still waiting" "$(kill -0 $pid 2>/dev/null && echo waiting)" waiting
+echo '{"decision":"block"}' > "$SPIKE_DIR/tmp" && mv "$SPIKE_DIR/tmp" "$SPIKE_DIR/answer-Stop.json"
+wait $pid; check "it exits cleanly" "$?" 0
+check "it prints the answer" "$(cat "$SPIKE_DIR/out")" '{"decision":"block"}'
+check "start and end are logged" "$(awk '{print $3}' "$SPIKE_DIR/wait.log" 2>/dev/null | paste -sd, -)" start,end
+
+out=$(echo '{}' | perl -e 'alarm 3; exec @ARGV' ./wait.sh Stop); check "an event is held only once" "$?:$out" "0:"
+check "the input of a passed event is kept" "$(cat "$SPIKE_DIR/in-Stop.passed.json" 2>/dev/null)" "{}"
+rm -rf "${SPIKE_DIR:?}"; mkdir "$SPIKE_DIR"
+out=$(echo '{"stop_hook_active":true}' | perl -e 'alarm 3; exec @ARGV' ./wait.sh Stop)
+check "a continued turn is let through" "$?:$out" "0:"
+check "a continued turn is logged" "$(grep -c 'Stop continued' "$SPIKE_DIR/wait.log" 2>/dev/null)" 1
+
+echo '{}' | ./wait.sh PreToolUse > /dev/null & pid=$!
+for _ in $(seq 50); do [ -e "$SPIKE_DIR/in-PreToolUse.json" ] && break; sleep 0.1; done
+kill -TERM $pid 2>/dev/null; wait $pid
+check "a signal is logged" "$(grep -c 'PreToolUse signal-TERM' "$SPIKE_DIR/wait.log" 2>/dev/null)" 1
+
+out=$(unset SPIKE_DIR; echo '{}' | ./wait.sh Stop); check "without a test folder it never blocks" "$?:$out" "0:"
+rm -rf "${SPIKE_DIR:?}"
+[ $fail = 0 ] && echo "all hook tests passed"; exit $fail

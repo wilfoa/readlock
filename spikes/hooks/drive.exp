@@ -1,0 +1,84 @@
+#!/usr/bin/expect -f
+# usage: drive.exp <test folder> <stop|ask-context|ask-deny|esc> <hold seconds>
+# Drives a real interactive Claude Code session. Prints one "key=value" line per finding.
+set dir [file normalize [lindex $argv 0]]; set scenario [lindex $argv 1]; set hold [lindex $argv 2]
+set here [file dirname [file normalize [info script]]]
+log_user 0
+file mkdir $dir/work
+log_file -noappend $dir/screen.log
+set env(SPIKE_DIR) $dir
+foreach v [array names env] { if {[regexp {^(CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|SESSION.*|SSE_PORT|CHILD.*|AGENT.*))$} $v]} { unset env($v) } }
+set stty_init "rows 50 columns 160"
+set trusted 0; set beat 0
+
+proc say {k v} { puts "$k=$v"; flush stdout }
+proc slurp {f} { if {![file exists $f]} { return "" }; set h [open $f]; set t [read $h]; close $h; return $t }
+proc finish {code} {
+  global dir
+  catch { exec kill [exp_pid] }
+  foreach f [glob -nocomplain $dir/pid-*] { catch { exec kill [string trim [slurp $f]] } }
+  exit $code
+}
+proc pump {} {
+  global trusted beat dir
+  set timeout 1
+  expect {
+    -re {trust.{0,12}this.{0,12}folder} { if {!$trusted} { set trusted 1; after 1000; send "\r" }; exp_continue -continue_timer }
+    -re {.+} { exp_continue -continue_timer }
+    timeout {}
+    eof { say error "session ended early"; finish 1 }
+  }
+  if {[clock seconds] - $beat >= 60} { set beat [clock seconds]; set h [open $dir/beat.log a]; puts $h $beat; close $h }
+}
+proc hold_for {s} { set end [expr {[clock seconds] + $s}]; while {[clock seconds] < $end} { pump } }
+proc wait_until {what limit cond} {
+  set end [expr {[clock seconds] + $limit}]
+  while {![uplevel #0 [list expr $cond]]} {
+    if {[clock seconds] > $end} { say error "timed out waiting for $what"; finish 1 }
+    pump
+  }
+}
+proc answer {event json} { global dir; set h [open $dir/answer.tmp w]; puts $h $json; close $h; file rename $dir/answer.tmp $dir/answer-$event.json }
+
+set ask "Use AskUserQuestion to ask me whether I prefer red or blue."
+set prompt [expr {[string match ask-* $scenario] ? $ask : "Write plan.md containing the single word draft, then stop."}]
+cd $dir/work
+spawn claude $prompt --plugin-dir $here --strict-mcp-config --permission-mode bypassPermissions --tools "Write,AskUserQuestion" --model sonnet
+
+if {$scenario eq "stop"} {
+  wait_until "the Stop hook" 180 {[file exists $dir/in-Stop.json]}
+  say before [string trim [slurp $dir/work/plan.md]]
+  hold_for $hold
+  answer Stop {{"decision":"block","reason":"The user reviewed plan.md and wants one fix: it should say final instead of draft."}}
+  wait_until "the fix" 180 {[string trim [slurp $dir/work/plan.md]] eq "final"}
+  say after final
+  wait_until "a normal stop" 120 {[string match "*Stop continued*" [slurp $dir/wait.log]]}
+  say stopped normally
+} elseif {[string match ask-* $scenario]} {
+  wait_until "the question hook" 180 {[file exists $dir/in-PreToolUse.json]}
+  hold_for $hold
+  set fix "The user reviewed the document before this question could be shown. They want one fix: offer green as well as red and blue."
+  if {$scenario eq "ask-context"} {
+    answer PreToolUse "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"$fix\"}}"
+    hold_for 6; send "\r"
+  } else {
+    answer PreToolUse "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"$fix\"}}"
+  }
+  wait_until "a second question or the end of the turn" 180 {[file exists $dir/in-PreToolUse.passed.json] || [file exists $dir/in-Stop.json]}
+  set again [slurp $dir/in-PreToolUse.passed.json]
+  say asked_again [expr {$again ne ""}]
+  say green_offered [string match -nocase *green* $again]
+  hold_for 3
+} elseif {$scenario eq "esc"} {
+  wait_until "the Stop hook" 180 {[file exists $dir/in-Stop.json]}
+  set pid [string trim [slurp $dir/pid-Stop]]
+  hold_for $hold
+  send "\x1b"; hold_for 5
+  say hook_alive_after_esc [expr {![catch { exec kill -0 $pid }]}]
+  say signal [expr {[regexp {signal-\w+} [slurp $dir/wait.log] m] ? $m : "none logged"}]
+  send "Write second.md containing the single word hi."; after 1000; send "\r"
+  set end [expr {[clock seconds] + 90}]
+  while {![file exists $dir/work/second.md] && [clock seconds] < $end} { pump }
+  say new_prompt_ran [file exists $dir/work/second.md]
+}
+finish 0
