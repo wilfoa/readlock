@@ -1,0 +1,12 @@
+# Work documents used by the question test. Never commit.
+spikes/questions/out/
+
+# Build output and logs
+*.log
+spikes/lock/build/
+.DS_Store
+
+# Local tooling
+.superpowers/
+.claude/worktrees/
+.worktrees/
