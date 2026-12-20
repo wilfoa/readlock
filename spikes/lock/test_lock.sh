@@ -38,12 +38,20 @@ printf '%s\n' '{"event":"lock","front":"x","t":100}' '{"event":"focus","call":"a
 check "the report lists focus losses" "$(./try.sh --report "$t/log" 2>/dev/null | paste -sd'|' -)" "lost focus to com.apple.finder after 10 s, back in 400 ms|lost focus to com.apple.dock after 20 s, NOT back before unlocking"
 printf '%s\n' '{"event":"lock","front":"x","t":100}' '{"event":"unlock","t":160}' > "$t/log"
 check "a clean run says so" "$(./try.sh --report "$t/log" 2>/dev/null)" "never lost focus"
+printf '%s\n' '{"event":"lock","front":"x","t":100}' '{"event":"key","keys":"ctrl+cmd+q","blocked":false,"t":130}' \
+  '{"event":"key","keys":"cmd+w","blocked":true,"t":140}' '{"event":"unlock","t":160}' > "$t/log"
+check "the report lists shortcuts that reached the app" "$(./try.sh --report "$t/log" 2>/dev/null | paste -sd'|' -)" "never lost focus|ctrl+cmd+q reached the app after 30 s, passed on|cmd+w reached the app after 40 s, blocked"
 rm -rf "${t:?}"
 
 # Without a watchdog the app must refuse to lock.
 ./run.sh --build; check "the app builds" "$?" 0
+bin=build/ReadLockSpike.app/Contents/MacOS/readlock-spike
+
+# Only shortcuts that could close or hide the lock are swallowed. Key codes, so the keyboard layout doesn't matter.
+for k in "12 cmd" "13 cmd" "4 cmd" "46 cmd"; do check "blocked: $k" "$($bin --blocks $k 2>/dev/null)" blocked; done
+for k in "12 ctrl cmd" "96 cmd" "48 cmd" "0 cmd"; do check "passed on: $k" "$($bin --blocks $k 2>/dev/null)" "passed on"; done
 t=$(mktemp -d)
-build/ReadLockSpike.app/Contents/MacOS/readlock-spike 5 0 0 "$t/log" "$t/pid" "$t/armed"
+$bin 5 0 0 "$t/log" "$t/pid" "$t/armed"
 check "it refuses to lock without a watchdog" "$?:$(jq -r .event "$t/log" | paste -sd, -)" "3:refused"
 rm -rf "${t:?}"
 [ $fail = 0 ] && echo "all lock tests passed"; exit $fail

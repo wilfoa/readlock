@@ -20,18 +20,25 @@ The tone is half joking. The tool is not: it's meant for daily use.
 
 The numbers are in `spikes/RESULTS.md`. None of the ways forward below has been tested.
 
-**1. Round 2 doesn't work as designed.** A Claude that never saw the document guessed 77% of the claims right at best (limit 65%), which would pass the game about half the time. Amir found 59% of the questions fair (limit 80%). Ways forward:
+**Not tested yet:**
 
-- **Find the line.** Replace true or false with a question, and you click the line in the document that answers it. There's no 50% chance to lean on, and the right answer is a quote the app can check. Some questions have more than one good line.
+- Each escape route, one by one, with a record of what happened.
+- A second display: only one was connected throughout.
+- VoiceOver while locked.
+- Restarting from the lock. The build plan has to cover this one.
+
+**1. Round 2 doesn't work as designed.** A Claude that never saw the document guessed 77% of the claims right at best (limit 65%), which would pass a six-claim game about half the time, and a ten-claim one about a quarter of the time. Amir found 59% of the questions fair (limit 80%). Ways forward:
+
+- **Find the line.** Replace true or false with a question, and you click the line in the document that answers it. There's no 50% chance to lean on, and the right answer is a quote the app can check. Some questions have more than one good line, and it doesn't by itself fix unclear questions, which were the other half of the failure.
 - **Keep true or false, but filter it.** Write about twice as many claims, then drop the ones a Claude can guess without the document and the ones a second Claude finds unclear. Add an "Unfair" button that voids a claim. This takes longer than the 70 seconds it takes now, and may leave too few claims.
 - **Drop round 2.** Keep your picks and the mismatches. This is the simplest, but it gives up most of goal 1, and the game could be clicked through again.
 
-Whichever is picked, round 1 needs a fix too: 3 of the 4 decisions where the document gives no reason were judged unfair. They could be left out, or asked only in round 3.
+Also check round 1: 3 of the 4 decisions where the document gives no reason were judged unfair. That may only reflect the judging page, which showed nothing else about them. If it holds up, leave those decisions out or ask them only in round 3.
 
 **2. Ctrl-Cmd-Q does nothing while locked,** so you can't lock the Mac when you walk away. Once the timer ends, anyone at your desk can press Close. Ways forward:
 
-- **Find the setting that blocks it and leave that one off.** This may reopen a way out, so the escape test has to be repeated.
-- **ReadLock catches Ctrl-Cmd-Q and locks the Mac itself,** for example by putting the display to sleep. That only locks if macOS asks for a password immediately, as Amir's Mac does.
+- **Find what blocks it and turn that off.** It could be one of the presentation options, or only the test app, which swallowed every Command shortcut. Turning off an option may reopen a way out, so the escape test has to be repeated.
+- **ReadLock catches Ctrl-Cmd-Q and locks the Mac itself,** for example by putting the display to sleep. That only locks if macOS asks for a password immediately, as Amir's Mac does. It needs the shortcut to reach the app, which the next run logs.
 - **Accept it** and drop the promise from this design.
 
 **3. Writing the questions takes up to 70 seconds,** not under 60. Ways forward:
@@ -137,7 +144,7 @@ It does not lock when: **(call)**
 
 If several sessions finish documents together, they queue, with five minutes between locks. If one turn produces several documents, that's one lock: you review them one after another, and Claude gets all the verdicts together. **(call)**
 
-While a lock waits for a call to end or for its place in the queue, Claude waits too. Otherwise you could type "go ahead" before reviewing. Pressing Esc ends that wait, and Claude Code then accepts a new prompt. The lock still comes when the call or queue is over, and your verdict goes to the clipboard for you to paste. **(call)** Background work is different: the hook lets go, and the lock comes when Claude next finishes a turn with nothing running. **(call)**
+While a lock waits for a call to end or for its place in the queue, Claude waits too. Otherwise you could type "go ahead" before reviewing. Pressing Esc ends that wait, and Claude Code then accepts a new prompt. This was tested for the `Stop` hook only. The lock still comes when the call or queue is over, and your verdict goes to the clipboard for you to paste. **(call)** Background work is different: the hook lets go, and the lock comes when Claude next finishes a turn with nothing running. **(call)**
 
 Claude Code doesn't run the `Stop` hook when you interrupt Claude or the API fails. The document stays unreviewed, and the lock comes at the next of the moments above.
 
@@ -159,15 +166,16 @@ Claude Code doesn't run the `Stop` hook when you interrupt Claude or the API fai
 
 ## How it's built
 
-Three parts. **(call)**
+Four parts. **(call)**
 
 1. **The plugin.** Only hooks. Each one calls a small command-line helper, which passes the event to the app, waits for the verdict, and prints the answer Claude Code expects. The note-taking hook runs after many tool calls, so it must add no noticeable delay.
 2. **The Mac app.** Native Swift, in the menu bar. It owns the lock, queue, timer, game and review history. The screens are local web pages inside a native window, so the mock can be reused.
 3. **The question writer.** A separate `claude -p` run, so the author doesn't quiz you on its own work.
+4. **The watchdog.** A small separate process that force-quits the app if it stops responding while locked. Without it a frozen app would trap you, because force quit is disabled and the Restart button is inside the app. ReadLock doesn't lock unless the watchdog is running. The proof test showed that killing the app frees the screen; it used a time limit, so noticing a frozen app still has to be built and tested.
 
 ### The lock
 
-Full-screen windows on every display, using the AppKit presentation options that disable the Dock, menu bar, app switching, force quit, hiding and screen corners. They apply only while the app is active, so it must take focus back if it loses it. Plain `activate()` worked in only 1 of 10 tries, so it needs `activate(ignoringOtherApps: true)`, which Apple plans to deprecate. If the app crashes, macOS lifts the lock by itself.
+Full-screen windows on every display, using the AppKit presentation options that disable the Dock, menu bar, app switching, force quit, hiding and screen corners. They apply only while the app is active, so it must take focus back if it loses it. Plain `activate()` worked within half a second in only 1 of 10 tries. The fallback, `activate(ignoringOtherApps: true)`, worked in the other nine, but Apple plans to deprecate it. If the app crashes, macOS lifts the lock by itself.
 
 A "Restart Mac" button asks for confirmation, then restarts normally. The lock lifts so you can answer other apps' save prompts. If the Mac hasn't restarted within a minute, for example because an app cancelled it, the lock returns where it left off. **(call)** macOS's own screen lock, VoiceOver and other accessibility features must keep working. The screen lock doesn't yet (open choice 2).
 
@@ -177,8 +185,8 @@ You can pause or quit ReadLock from the menu bar, except while it's locked. **(c
 
 It gets your messages from that session and the document, and returns structured output: the reading time, the decisions (options, what the document chose, its reason) and the claims (both wordings, the right answers, the exact line that proves each).
 
-- The app checks that every quoted line really is in the document and drops anything that isn't. With fewer than two decisions or six claims left, it retries once.
-- It must not trigger ReadLock's own hooks, or it would lock forever.
+- The app checks that every quoted line really is in the document and drops anything that isn't. It ignores differences in whitespace, and so must the highlighting. With fewer than two decisions or six claims left, it retries once.
+- It must not trigger ReadLock's own hooks, or it would lock forever. Running it with `disableAllHooks` prevents that.
 - The lock starts straight away. Play shows "Writing your questions" until they're ready. After three minutes, retry included, only Just read is offered.
 
 ### Knowing what's been reviewed
@@ -193,7 +201,7 @@ Hooks time out after 10 minutes by default, and a timed-out hook gives no answer
 
 ## Prove these first
 
-Each of these could change the design, so they were tested with throwaway code first. Results: `spikes/RESULTS.md`.
+Each of these could change the design, so they were tested with throwaway code first. Results: `spikes/RESULTS.md`. What's left to test is listed under "Open after the proof tests".
 
 1. **The lock** on macOS 27 with several displays. First, whether the app can reliably take focus from another app, since macOS doesn't promise it. Then Cmd-Tab, Mission Control, Spaces, Spotlight, notifications, force quit.
 2. **A `Stop` hook that waits for hours,** then makes Claude continue with the fixes. Also a `PreToolUse` hook on `AskUserQuestion` that waits, then passes fixes along with the question.
