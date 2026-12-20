@@ -164,7 +164,7 @@ Four parts. **(call)**
 1. **The plugin.** Only hooks. Each one calls a small command-line helper, which passes the event to the app, waits for the verdict, and prints the answer Claude Code expects. The note-taking hook runs after many tool calls, so it must add no noticeable delay.
 2. **The Mac app.** Native Swift, in the menu bar. It owns the lock, queue, timer, game and review history. The screens are local web pages inside a native window, so the mock can be reused.
 3. **The question writer.** A separate `claude -p` run, so the author doesn't quiz you on its own work.
-4. **The watchdog.** A small separate process that force-quits the app if it stops responding while locked. Without it a frozen app would trap you, because force quit is disabled and the Restart button is inside the app. ReadLock doesn't lock unless the watchdog is running. The proof test showed that killing the app frees the screen; it used a time limit, so noticing a frozen app still has to be built and tested.
+4. **The watchdog.** A small separate process that force-quits the app if it stops responding while locked. Without it a frozen app would trap you, because force quit is disabled and the Restart button is inside the app. ReadLock doesn't lock unless the watchdog is running, and if the watchdog stops for any reason, the lock ends too. The proof test showed that killing the app frees the screen; it used a time limit, so noticing a frozen app still has to be built and tested.
 
 ### The lock
 

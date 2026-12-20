@@ -25,7 +25,7 @@ Amir made the choices on 2026-12-20. They are in the design, under "After the pr
 
 ## The lock
 
-- **Frozen app:** pass. With its main thread blocked while locked, the app was force-killed on time, and the Dock and menu bar came back.
+- **Frozen app:** pass. With its main thread blocked while locked, the app was force-killed on time, and the Dock and menu bar came back. The watchdog was made stricter after this run: it now also takes the app down if it stops itself. That version is tested only with stand-in processes, not with a frozen lock on screen.
 - **Taking focus from a terminal:** pass. 10 of 10 within 1 second (69 to 642 ms). `NSApp.activate()` worked alone once. In the other nine it hadn't worked within half a second, and the fallback `activate(ignoringOtherApps: true)`, which Apple plans to deprecate, did.
 - **Escape attempts by Amir:** pass, with gaps. Two runs are logged.
   - **First, 60 seconds:** Finder took focus once, for 19 ms. Which routes he tried wasn't recorded.
