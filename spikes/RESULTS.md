@@ -2,6 +2,27 @@
 
 Run on 2026-12-20: macOS 27.2, Claude Code 2.1.353, one external display, laptop lid closed.
 
+## Summary
+
+| Test | Result | Key number | What it changes in the design |
+|---|---|---|---|
+| A frozen app still lets you out | Pass | Force-killed on time | Nothing |
+| Taking focus from a terminal | Pass | 10 of 10, at most 0.7 s | Uses a call Apple plans to deprecate |
+| Nobody escapes the lock | Pass so far | 1 attempt, focus lost for 19 ms | Nothing |
+| macOS screen lock works while locked | **Fail** | Ctrl-Cmd-Q does nothing | Open choice 2 |
+| VoiceOver works while locked | Not tried | | |
+| A display connected while locked gets covered | Not tried | | |
+| `Stop` hook waits, then Claude makes the fix | Pass | 3 hours | Nothing |
+| The same, with the Mac asleep in between | Not run yet | | |
+| Fixes passed along with a question | Pass | `deny` is cleaner | The question is refused and asked again |
+| Esc during a wait | For information | Ends the wait | The lock still comes, and the verdict goes to the clipboard |
+| The question writer can't trigger ReadLock | Pass | 0 hooks fired | Nothing |
+| Questions ready within a minute | **Fail** | Slowest 68 s | Open choice 3 |
+| Claims can't be guessed | **Fail** | 77% guessed at best, limit 65% | Open choice 1 |
+| Questions are fair | **Fail** | 59% fair, limit 80% | Open choice 1 |
+
+The open choices are in the design, under "Open after the proof tests".
+
 ## The lock
 
 - **Frozen app:** pass. With its main thread blocked while locked, the app was force-killed on time, and the Dock and menu bar came back.
