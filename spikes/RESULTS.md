@@ -6,7 +6,9 @@ Run on 2026-12-20: macOS 27.2, Claude Code 2.1.353, one external display, laptop
 
 - **Frozen app:** pass. With its main thread blocked while locked, the app was force-killed on time, and the Dock and menu bar came back.
 - **Taking focus from a terminal:** pass. 10 of 10 within 1 second (69 to 642 ms). `NSApp.activate()` worked alone once. The other nine needed `activate(ignoringOtherApps: true)`, which Apple plans to deprecate.
-- **Escape attempt by Amir:** not run yet.
+- **Escape attempt by Amir:** pass so far, with one 60-second attempt logged. He never saw or used another app. Finder took focus once, for 19 ms. Opening the laptop lid hasn't been tried: only one display was seen throughout.
+- **macOS screen lock (Ctrl-Cmd-Q) while locked:** **fail**. It does nothing, and the design says it must keep working. Cause not isolated. Candidates: the option that disables the Apple menu (Lock Screen is an item there), the option that disables logging out, the app having no menu bar of its own, and our own filter that swallows every Command shortcut.
+- **VoiceOver (Cmd-F5) while locked:** not tried yet.
 
 ## Waiting for an answer
 
