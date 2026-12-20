@@ -1,6 +1,6 @@
 # ReadLock: design
 
-Date: 2026-12-20. Status: approved by Amir on 2026-12-20, then updated with the proof test results. The three choices under "Open after the proof tests" need his decision before a build plan is written.
+Date: 2026-12-20. Status: approved by Amir on 2026-12-20, then updated with the proof test results and the three choices he made after seeing them.
 
 "ReadLock" is a working name. Items marked **(call)** were decided by Claude, not Amir, and are the ones to check hardest.
 
@@ -16,36 +16,29 @@ The tone is half joking. The tool is not: it's meant for daily use.
 2. You think about whether it fits what you actually wanted.
 3. It's still switched on in three months, and it has caught bad specs.
 
-## Open after the proof tests
+## After the proof tests
 
-The numbers are in `spikes/RESULTS.md`. None of the ways forward below has been tested.
+The numbers are in `spikes/RESULTS.md`. Three things failed, and Amir chose what to do about each on 2026-12-20:
 
-**Not tested yet:**
+| What failed | Amir's choice | Also considered |
+|---|---|---|
+| **Round 2 as true or false.** A Claude that never saw the document guessed 77% of the claims right at best (limit 65%), enough to pass a six-claim game about half the time. Amir found 59% of the questions fair (limit 80%). | **Find the line:** you click the passage that answers a question. | Filtering out weak claims; dropping round 2 |
+| **Ctrl-Cmd-Q while locked.** macOS ignores it, so you can't lock the Mac when you walk away. | **ReadLock catches it and locks the Mac itself.** | Turning off whatever blocks it; dropping the promise |
+| **Questions within a minute.** The slowest took 70 seconds. | **Accept it.** The lock starts straight away anyway. | Two parallel runs; starting when the file is written |
 
-- Each escape route, one by one, with a record of what happened.
-- A second display: only one was connected throughout.
-- VoiceOver while locked.
-- Restarting from the lock. The build plan has to cover this one.
+None of these choices has been tested. **Not tested yet:**
 
-**1. Round 2 doesn't work as designed.** A Claude that never saw the document guessed 77% of the claims right at best (limit 65%), which would pass a six-claim game about half the time, and a ten-claim one about a quarter of the time. Amir found 59% of the questions fair (limit 80%). Ways forward:
-
-- **Find the line.** Replace true or false with a question, and you click the line in the document that answers it. There's no 50% chance to lean on, and the right answer is a quote the app can check. Some questions have more than one good line, and it doesn't by itself fix unclear questions, which were the other half of the failure.
-- **Keep true or false, but filter it.** Write about twice as many claims, then drop the ones a Claude can guess without the document and the ones a second Claude finds unclear. Add an "Unfair" button that voids a claim. This takes longer than the 70 seconds it takes now, and may leave too few claims.
-- **Drop round 2.** Keep your picks and the mismatches. This is the simplest, but it gives up most of goal 1, and the game could be clicked through again.
+- **Find the line.** Test it before building anything else, because it replaces the part that failed. On the same five documents:
+  - Amir finds at least 80% of the questions fair.
+  - Picking the passage that shares the most words with the question is right at most half the time. At half, that passes a six-question game about 1 time in 16.
+  - The questions are ready within three minutes.
+- Locking the Mac from inside the lock. The shortcut does reach the app.
+- A second display: only one was connected during every escape attempt.
+- Cmd-H and Cmd-Q: no press of either is on record.
+- VoiceOver on a Mac where it's already set up.
+- Restarting from the lock.
 
 Also check round 1: 3 of the 4 decisions where the document gives no reason were judged unfair. That may only reflect the judging page, which showed nothing else about them. If it holds up, leave those decisions out or ask them only in round 3.
-
-**2. Ctrl-Cmd-Q does nothing while locked,** so you can't lock the Mac when you walk away. Once the timer ends, anyone at your desk can press Close. Ways forward:
-
-- **Find what blocks it and turn that off.** It could be one of the presentation options, or only the test app, which swallowed every Command shortcut. Turning off an option may reopen a way out, so the escape test has to be repeated.
-- **ReadLock catches Ctrl-Cmd-Q and locks the Mac itself,** for example by putting the display to sleep. That only locks if macOS asks for a password immediately, as Amir's Mac does. It needs the shortcut to reach the app, which the next run logs.
-- **Accept it** and drop the promise from this design.
-
-**3. Writing the questions takes up to 70 seconds,** not under 60. Ways forward:
-
-- **Accept it.** The lock starts straight away, Play shows "Writing your questions", and the cutoff is three minutes.
-- **Write decisions and claims in two parallel runs,** so round 1 can start while the claims are still being written.
-- **Start when the file is written,** before Claude finishes its turn. This wastes a run whenever the file changes again.
 
 ## Non-goals
 
@@ -70,7 +63,7 @@ Also check round 1: 3 of the 4 decisions where the document gives no reason were
 
 The only other way out is restarting the Mac.
 
-The screens follow the approved clickable mock, kept next to this file as `2026-12-20-readlock-mock.html`. Where the two differ, this document wins. The mock has no penalties.
+The screens follow the approved clickable mock, kept next to this file as `2026-12-20-readlock-mock.html`. Where the two differ, this document wins. The mock has no penalties, and its round 2 is still true or false.
 
 ### Just read
 
@@ -83,20 +76,20 @@ The screens follow the approved clickable mock, kept next to this file as `2026-
 
 **Round 1, your picks.** The document is hidden. You see your own request, quoted, and three to five decisions the document made for you. You choose what you'd have picked, or "Don't care".
 
-**Round 2, true or false.** The document is open beside the claims, which cover what, why, changes and risks. You can look anything up. There are six claims, plus one for each 1,000 words past 2,000, up to ten. **(call)**
+**Round 2, find the line.** The document is open beside one question at a time, and you click the passage that answers it: a paragraph, a list item or a table row. The questions cover what, why, changes and risks. There are six, plus one for each 1,000 words past 2,000, up to ten. **(call)**
 
-Each claim has two wordings. A miss highlights the line that answers it, and the claim returns later in its second wording. The second wording must not reliably have the opposite answer, or flipping your answer would always pass.
+If several passages answer a question, any of them counts. A miss highlights the right passage, and a spare question takes that one's place, because you've now been shown the answer. **(call)**
 
 Penalties:
 
-- **First miss:** the game freezes on the highlighted line for one minute. Amir approved "adds a minute"; freezing the game is how this design applies it. **(call)**
-- **Second miss, on any claim:** the game ends and you go to Just read with the full timer. Time already spent doesn't count.
+- **First miss:** the game freezes on the highlighted passage for one minute. Amir approved "adds a minute"; freezing the game is how this design applies it. **(call)**
+- **Second miss, on any question:** the game ends and you go to Just read with the full timer. Time already spent doesn't count.
 
-With six claims, random clicking passes about 1 time in 16.
+Random clicking almost never passes, because there are dozens of passages to choose from. The real shortcut is matching words between the question and the document, so a question must not reuse the telling words of its answer. **(call)**
 
 **Round 3, mismatches.** You see only the decisions where your pick and the document differ. For each one, choose "The spec is right" or "Fix the spec". Then one open question: "Did you expect anything that isn't in the spec?" This round appears even with no mismatches, because that question is the only way to catch something the document forgot.
 
-If the document never says why the work is being done, round 2 skips the "why" claim and round 3 says so. **(call)**
+If the document never says why the work is being done, round 2 skips the "why" question and round 3 says so. **(call)**
 
 **End.** With fixes, the button says "Send to Claude" and sends the list. Without any, it says "Approve". Claude is told you approved this document and should take its normal next step, which for a spec is usually writing the plan. If that step needs a decision from you, Claude still asks. **(call)**
 
@@ -156,10 +149,10 @@ Claude Code doesn't run the `Stop` hook when you interrupt Claude or the API fai
 - **An MCP tool Claude calls.** Simplest, and works in any MCP client, but Claude can forget.
 - **An app that watches folders.** Works with any agent, but can't tell when a document is finished or send fixes back.
 
-**What the game is.** Amir picked the three rounds.
+**What the game is.** Amir picked the three rounds, and after the proof tests changed round 2 from true or false to finding the line.
 
-- **Picks, claims, mismatches (picked).** Covers both goals.
-- **Claims only.** Faster and more fun, but barely touches goal 2.
+- **Picks, find the line, mismatches (picked).** Covers both goals.
+- **Round 2 only.** Faster and more fun, but barely touches goal 2.
 - **A sceptical Claude that questions you.** Deepest, but slow and arguable.
 
 **What does the locking.** A Chrome extension was ruled out because it can't hold the whole machine.
@@ -177,15 +170,22 @@ Four parts. **(call)**
 
 Full-screen windows on every display, using the AppKit presentation options that disable the Dock, menu bar, app switching, force quit, hiding and screen corners. They apply only while the app is active, so it must take focus back if it loses it. Plain `activate()` worked within half a second in only 1 of 10 tries. The fallback, `activate(ignoringOtherApps: true)`, worked in the other nine, but Apple plans to deprecate it. If the app crashes, macOS lifts the lock by itself.
 
-A "Restart Mac" button asks for confirmation, then restarts normally. The lock lifts so you can answer other apps' save prompts. If the Mac hasn't restarted within a minute, for example because an app cancelled it, the lock returns where it left off. **(call)** macOS's own screen lock, VoiceOver and other accessibility features must keep working. The screen lock doesn't yet (open choice 2).
+A "Restart Mac" button asks for confirmation, then restarts normally. The lock lifts so you can answer other apps' save prompts. If the Mac hasn't restarted within a minute, for example because an app cancelled it, the lock returns where it left off. **(call)** 
+macOS's own screen lock, VoiceOver and other accessibility features must keep working:
+
+- **Screen lock.** macOS ignores Ctrl-Cmd-Q while ReadLock's lock is up, but the shortcut reaches the app. ReadLock catches it and locks the Mac, for example by putting the display to sleep. That only locks if macOS asks for a password immediately, as Amir's Mac does. ReadLock checks that setting and warns you if it's off. **(call)**
+- **VoiceOver.** On Amir's Mac, Cmd-F5 opened VoiceOver's first-time welcome window behind the lock, so VoiceOver never started. The build plan has to solve this, for example by sorting out that window when ReadLock is set up.
+
+System shortcuts can still open things behind the lock. They don't let you out, but they're waiting when it ends. The build plan has to check that nothing you type while locked reaches them. **(call)**
 
 You can pause or quit ReadLock from the menu bar, except while it's locked. **(call)**
 
 ### The question writer
 
-It gets your messages from that session and the document, and returns structured output: the reading time, the decisions (options, what the document chose, its reason) and the claims (both wordings, the right answers, the exact line that proves each).
+It gets your messages from that session and the document, and returns structured output: the reading time, the decisions (options, what the document chose, its reason) and the questions for round 2 with one spare (the question, and every passage that answers it, quoted exactly).
 
-- The app checks that every quoted line really is in the document and drops anything that isn't. It ignores differences in whitespace, and so must the highlighting. With fewer than two decisions or six claims left, it retries once.
+- The app checks that every quoted line really is in the document and drops anything that isn't. It ignores differences in whitespace, and so must the highlighting. With fewer than two decisions left, or too few questions, it retries once.
+- A second Claude answers the questions with the document in front of it. If it picks a passage that isn't listed as an answer, the question is unclear and gets dropped. **(call)**
 - It must not trigger ReadLock's own hooks, or it would lock forever. Running it with `disableAllHooks` prevents that.
 - The lock starts straight away. Play shows "Writing your questions" until they're ready. After three minutes, retry included, only Just read is offered.
 
@@ -201,7 +201,7 @@ Hooks time out after 10 minutes by default, and a timed-out hook gives no answer
 
 ## Prove these first
 
-Each of these could change the design, so they were tested with throwaway code first. Results: `spikes/RESULTS.md`. What's left to test is listed under "Open after the proof tests".
+Each of these could change the design, so they were tested with throwaway code first. Results: `spikes/RESULTS.md`. What's left to test is listed under "After the proof tests".
 
 1. **The lock** on macOS 27 with several displays. First, whether the app can reliably take focus from another app, since macOS doesn't promise it. Then Cmd-Tab, Mission Control, Spaces, Spotlight, notifications, force quit.
 2. **A `Stop` hook that waits for hours,** then makes Claude continue with the fixes. Also a `PreToolUse` hook on `AskUserQuestion` that waits, then passes fixes along with the question.
@@ -210,7 +210,7 @@ Each of these could change the design, so they were tested with throwaway code f
 ## Testing
 
 - Automated tests for game rules, penalties, timer limits, the queue, the rules for when not to lock, and checking quoted lines.
-- The lock gets a manual checklist. Development builds need a hidden way out so a bug can't trap you.
+- The lock gets a manual checklist, which includes the untested items under "After the proof tests". Development builds need a hidden way out so a bug can't trap you.
 - Before calling it done: play it on three real specs. On average, clicking randomly must not be faster than reading.
 
 ## Left to the builder

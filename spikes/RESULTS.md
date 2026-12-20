@@ -8,28 +8,32 @@ Run on 2026-12-20: macOS 27.2, Claude Code 2.1.353, one external display, laptop
 |---|---|---|---|
 | A frozen app still lets you out | Pass | Force-killed on time | Adds a separate watchdog process, which the design didn't have |
 | Taking focus from a terminal | Pass | 10 of 10, at most 0.7 s | Uses a call Apple plans to deprecate |
-| Nobody escapes the lock | Not settled | 1 logged run, focus lost once for 19 ms | Nothing yet |
-| macOS screen lock works while locked | **Fail** | Ctrl-Cmd-Q does nothing | Open choice 2 |
-| VoiceOver works while locked | Not tried | | |
-| A display connected while locked gets covered | Not tried | | |
+| Nobody escapes the lock | Pass, except Cmd-H, Cmd-Q and a second display, which aren't confirmed | 2 logged runs, focus never lost for more than 19 ms | Shortcuts can open things behind the lock |
+| macOS screen lock works while locked | **Fail** | 14 presses reached the app, macOS ignored them | ReadLock catches it and locks the Mac |
+| VoiceOver works while locked | **Fail** on this Mac | Its first-time window opens behind the lock | The build plan has to solve it |
+| A display connected while locked gets covered | Not tested | Only one display seen | On the build plan's checklist |
 | `Stop` hook waits, then Claude makes the fix | Pass | 3 hours | Nothing |
 | The same, with the Mac asleep in between | Pass | 16 minutes asleep | Nothing |
 | Fixes passed along with a question | Pass | `deny` is cleaner | The question is refused and asked again |
 | Esc during a `Stop` hook's wait | For information | Ends the wait | The lock still comes, and the verdict goes to the clipboard |
 | The question writer can't trigger ReadLock | Pass | 0 hooks fired | Nothing |
-| Questions ready within a minute | **Fail** | Slowest 68 s | Open choice 3 |
-| Claims can't be guessed | **Fail** | 77% guessed at best, limit 65% | Open choice 1 |
-| Questions are fair | **Fail** | 59% fair, limit 80% | Open choice 1 |
+| Questions ready within a minute | **Fail** | Slowest 68 s | Accepted |
+| Claims can't be guessed | **Fail** | 77% guessed at best, limit 65% | Round 2 becomes "find the line" |
+| Questions are fair | **Fail** | 59% fair, limit 80% | Round 2 becomes "find the line" |
 
-The open choices are in the design, under "Open after the proof tests".
+Amir made the choices on 2026-12-20. They are in the design, under "After the proof tests".
 
 ## The lock
 
 - **Frozen app:** pass. With its main thread blocked while locked, the app was force-killed on time, and the Dock and menu bar came back.
 - **Taking focus from a terminal:** pass. 10 of 10 within 1 second (69 to 642 ms). `NSApp.activate()` worked alone once. In the other nine it hadn't worked within half a second, and the fallback `activate(ignoringOtherApps: true)`, which Apple plans to deprecate, did.
-- **Escape attempt by Amir:** not settled. One 60-second run is logged: Finder took focus once, for 19 ms. Which routes he tried wasn't recorded, and he said he never saw another app just before that run, not after it. Opening the laptop lid hasn't been tried: only one display was seen throughout.
-- **macOS screen lock (Ctrl-Cmd-Q) while locked:** **fail**. It does nothing, and the design says it must keep working. Cause not isolated. Candidates: the option that disables the Apple menu (Lock Screen is an item there), the option that disables logging out, the app having no menu bar of its own, and the test app's own filter, which swallowed every Command shortcut. The test app no longer filters any shortcut, and the next run logs whether Ctrl-Cmd-Q reaches the app.
-- **VoiceOver (Cmd-F5) while locked:** not tried yet.
+- **Escape attempts by Amir:** pass, with gaps. Two runs are logged.
+  - **First, 60 seconds:** Finder took focus once, for 19 ms. Which routes he tried wasn't recorded.
+  - **Second, 90 seconds, with a numbered checklist on screen:** he reports that nothing worked during the lock. Chrome took focus once, for 10 ms.
+  - **Gaps:** no plain Cmd-H or Cmd-Q is in the log, and only one display was seen, so a second display is untested.
+  - **Behind the lock:** he saw some screens matching the keys he'd pressed once the lock ended. Apart from VoiceOver's window, which ones wasn't recorded.
+- **macOS screen lock (Ctrl-Cmd-Q) while locked:** **fail**. In the second run the test app filtered no shortcuts, and 14 presses reached it without macOS acting on them. So the app can catch the shortcut itself. Which presentation option blocks it wasn't isolated.
+- **VoiceOver (Cmd-F5) while locked:** **fail** on this Mac. It opened VoiceOver's first-time welcome window behind the lock, which took focus back each time (3 to 8 ms). Not known for a Mac where VoiceOver is already set up.
 
 ## Waiting for an answer
 
