@@ -1,0 +1,11 @@
+{"type":"object","additionalProperties":false,"required":["reading_minutes","why_stated","decisions","claims"],
+ "$defs":{"wording":{"type":"object","additionalProperties":false,"required":["text","answer"],"properties":{"text":{"type":"string"},"answer":{"type":"boolean"}}}},
+ "properties":{
+  "reading_minutes":{"type":"number"},
+  "why_stated":{"type":"boolean","description":"Does the document itself say why this work is being done?"},
+  "decisions":{"type":"array","items":{"type":"object","additionalProperties":false,
+    "required":["question","options","document_choice","reason","quote"],
+    "properties":{"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"document_choice":{"type":"string"},"reason":{"type":"string"},"quote":{"type":"string"}}}},
+  "claims":{"type":"array","items":{"type":"object","additionalProperties":false,
+    "required":["topic","first","second","quote"],
+    "properties":{"topic":{"enum":["what","why","change","risk"]},"first":{"$ref":"#/$defs/wording"},"second":{"$ref":"#/$defs/wording"},"quote":{"type":"string"}}}}}}
