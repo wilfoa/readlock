@@ -13,6 +13,7 @@ check "arguments are passed on" "$(./run.sh --dry-run --hang 30 5 2>&1)" "second
 bash -c 'trap "" TERM INT HUP; while :; do sleep 0.2; done' & victim=$!
 start=$(date +%s)
 ./watchdog.sh "$victim" 2 bash
+for _ in $(seq 10); do kill -0 "$victim" 2>/dev/null || break; sleep 0.1; done   # a killed process can take a moment to go
 if kill -0 "$victim" 2>/dev/null; then kill -9 "$victim"; wait "$victim" 2>/dev/null; code="survived"
 else wait "$victim" 2>/dev/null; code=$?; fi
 check "the watchdog force-kills a stuck process" "$code" 137
