@@ -31,6 +31,8 @@ fresh; cp "$t/bad" "$REPLIES/1"; cp "$t/bad" "$REPLIES/2"
 ./write.sh "$t/d.md" "$t/r.txt" m > /dev/null; check "two bad replies fail" "$?:$(meta .ok):$(cat "$REPLIES/n")" "1:false:2"
 fresh; echo "not json" > "$REPLIES/1"; echo "{}" > "$REPLIES/2"
 ./write.sh "$t/d.md" "$t/r.txt" m > /dev/null; check "an unusable reply fails instead of passing" "$?:$(meta .ok)" "1:false"
+fresh; for i in 1 2; do echo '{"structured_output":{"claims":[{}],"decisions":[]}}' > "$REPLIES/$i"; done
+./write.sh "$t/d.md" "$t/r.txt" m > /dev/null 2>&1; check "a crash in the checker isn't a pass" "$?:$(meta .ok):$(meta '.problems | length > 0')" "1:false:true"
 fresh; for i in 1 2; do echo '{"structured_output":{"answers":[true,true,true,true,true,false]}}' > "$REPLIES/$i"; done
 # first wordings are all true and second all false: 5 of 6, then 1 of 6
 check "guesses are scored against the right answers" "$(./blind.sh "$t/r.txt" "$t/q.json" m | jq -c '[.right,.of]')" "[6,12]"

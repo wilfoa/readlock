@@ -7,7 +7,7 @@ report() {
     | [range(0; $e|length) | select($e[.].event=="lost") | . as $i | ($e[$i+1:] | map(select(.event=="focus")) | first) as $back
        | "lost focus to \($e[$i].to) after \($e[$i].t - $start | round) s, " + (if $back then "back in \($back.ms) ms" else "NOT back before unlocking" end)]
     | (if length == 0 then "never lost focus" else .[] end),
-      ($e[] | select(.event=="key") | "\(.keys) reached the app after \(.t - $start | round) s, " + (if .blocked then "blocked" else "passed on" end))' "$1"
+      ($e[] | select(.event=="key") | "\(.keys) reached the app after \(.t - $start | round) s")' "$1"
 }
 [ "${1:-}" = --report ] && { report "$2"; exit; }
 ./run.sh --build || exit 1

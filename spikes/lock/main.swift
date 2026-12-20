@@ -1,7 +1,5 @@
 // Throwaway test: can a background app take over the screen and keep it?
 // usage: readlock-spike <seconds> <delay> <hang 0|1> <log file> <pid file> <armed file>
-//        readlock-spike --blocks <key code> <modifier>...    Would the lock swallow this shortcut? Doesn't lock.
-//        readlock-spike --preview <png>                      Draw the lock screen to a file. Doesn't lock.
 import AppKit
 
 // Key codes, not characters, so the keyboard layout doesn't matter.
@@ -9,10 +7,6 @@ let keyNames: [UInt16: String] = [12: "q", 13: "w", 4: "h", 46: "m", 48: "tab", 
 func shortcut(_ code: UInt16, _ mods: NSEvent.ModifierFlags) -> String {
     let held: [(NSEvent.ModifierFlags, String)] = [(.control, "ctrl"), (.option, "opt"), (.shift, "shift"), (.command, "cmd")]
     return (held.filter { mods.contains($0.0) }.map(\.1) + [keyNames[code] ?? "key\(code)"]).joined(separator: "+")
-}
-// Only what could close or hide the lock. Everything else goes through, so Ctrl-Cmd-Q and VoiceOver get their chance.
-func blocks(_ code: UInt16, _ mods: NSEvent.ModifierFlags) -> Bool {
-    ["cmd+q", "cmd+w", "cmd+h", "cmd+m"].contains(shortcut(code, mods))
 }
 
 let checklist = """
@@ -49,20 +43,6 @@ Should work
 }
 
 let args = CommandLine.arguments
-if args.count >= 3, args[1] == "--blocks", let code = UInt16(args[2]) {
-    let names: [String: NSEvent.ModifierFlags] = ["ctrl": .control, "opt": .option, "shift": .shift, "cmd": .command]
-    print(blocks(code, NSEvent.ModifierFlags(args.dropFirst(3).compactMap { names[$0] })) ? "blocked" : "passed on"); exit(0)
-}
-if args.count == 3, args[1] == "--preview" {
-    MainActor.assumeIsolated {
-        let (view, time) = lockView(NSSize(width: 1512, height: 982))
-        time.stringValue = "Unlocks in 90 s"
-        guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
-        view.cacheDisplay(in: view.bounds, to: image)
-        try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[2]))
-    }
-    exit(0)
-}
 guard args.count == 7 else { exit(2) }
 let seconds = Double(args[1]) ?? 999, delay = Double(args[2]) ?? 0
 guard seconds <= 120 else { exit(2) }
@@ -105,13 +85,12 @@ final class LockWindow: NSWindow {
         NSApp.presentationOptions = options
         coverScreens(); takeFocus()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { self.coverScreens(); log(["event": "screens", "screens": NSScreen.screens.count]) }
+            MainActor.assumeIsolated { guard self.locked else { return }; self.coverScreens(); log(["event": "screens", "screens": NSScreen.screens.count]) }
         }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { press in
-            guard press.modifierFlags.contains(.command) else { return press }
-            let stop = blocks(press.keyCode, press.modifierFlags)
-            log(["event": "key", "keys": shortcut(press.keyCode, press.modifierFlags), "blocked": stop])
-            return stop ? nil : press
+            // Only logs. With no menu, Cmd-Q, Cmd-W, Cmd-H and Cmd-M have nothing to trigger.
+            if press.modifierFlags.contains(.command) { log(["event": "key", "keys": shortcut(press.keyCode, press.modifierFlags)]) }
+            return press
         }
         let timer = Timer(timeInterval: 0.5, repeats: true) { _ in MainActor.assumeIsolated { self.tick() } }
         RunLoop.main.add(timer, forMode: .common)

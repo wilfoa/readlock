@@ -15,5 +15,5 @@ for model in "${@/%/$v}"; do
     n=$(basename "$doc" .md); b=$(jq -r '"\(.right)/\(.of)"' "out/$n.$model.blind.json" 2>/dev/null)
     jq -r --arg b "${b:-failed}" --arg w "$(wc -w < "$doc" | tr -d ' ')" '"\(if .ok then "ok  " else "FAIL" end) \(.seconds)s, \(.attempts) tries, \($w) words, guessed \($b): \(.doc)\(.problems | map("\n       " + .[0:200]) | join(""))"' "out/$n.$model.meta.json"
   done
-  jq -rs '"guessed right overall: \(map(.right) | add)/\(map(.of) | add) = \((map(.right) | add) * 100 / (map(.of) | add) | round)%"' out/*."$model".blind.json
+  jq -rs '(map(.right) | add) as $right | (map(.of) | add) as $of | "guessed right overall: \($right)/\($of) = \($right * 100 / $of | round)%"' out/*."$model".blind.json
 done
