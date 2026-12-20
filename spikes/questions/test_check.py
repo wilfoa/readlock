@@ -1,4 +1,4 @@
-import copy, json, pathlib, subprocess, sys, tempfile, unittest
+import copy, json, pathlib, re, subprocess, sys, tempfile, unittest
 
 HERE = pathlib.Path(__file__).parent
 DOC = """# Export
@@ -83,6 +83,26 @@ class Pick(unittest.TestCase):
         claims = self.pick()
         self.assertTrue(70 < sum(c["first"]["answer"] for c in claims) < 130)
         self.assertTrue(70 < sum(c["first"]["answer"] == c["second"]["answer"] for c in claims) < 130)
+
+class Judge(unittest.TestCase):
+    def page(self, quote):
+        data = copy.deepcopy(GOOD); data["decisions"][0]["quote"] = quote
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d)/"doc.m.json").write_text(json.dumps(data))
+            subprocess.run([sys.executable, str(HERE/"judge.py"), f"{d}/page.html", f"{d}/doc.m.json"], check=True)
+            return (pathlib.Path(d)/"page.html").read_text()
+    def test_marks_are_not_shared_between_pages_of_the_same_size(self):
+        keys = [re.search(r"key='(judge:[^']*)'", self.page(q)).group(1) for q in ("one", "one", "two")]
+        self.assertEqual(keys[0], keys[1]); self.assertNotEqual(keys[0], keys[2])
+    def test_forgetting_the_output_name_does_not_overwrite_the_questions(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = [pathlib.Path(d)/"a.json", pathlib.Path(d)/"b.json"]
+            for f in files: f.write_text(json.dumps(GOOD))
+            r = subprocess.run([sys.executable, str(HERE/"judge.py"), *map(str, files)], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0); self.assertEqual(json.loads(files[0].read_text()), GOOD)
+    def test_a_decision_shows_its_reason_and_its_quote(self):
+        page = self.page("a <quoted> line")
+        self.assertIn("</span> r</p>", page); self.assertIn("a &lt;quoted&gt; line", page)
 
 if __name__ == "__main__":
     unittest.main()

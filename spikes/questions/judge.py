@@ -1,6 +1,6 @@
 """usage: judge.py <output.html> <questions.json>...   A page for marking each claim and decision fair, unfair or trivial.
 The page goes to the local mockup server, which records every click on a data-choice element."""
-import html, json, pathlib, re, sys
+import hashlib, html, json, pathlib, re, sys
 
 e = html.escape
 
@@ -21,9 +21,11 @@ def page(files):
             body.append(f'<article>{wording("Claim", c["first"])}{wording("If missed", c["second"])}<blockquote>{e(c["quote"])}</blockquote>{marks(f"{n}-claim-{i}")}</article>')
         for i, d in enumerate(data["decisions"]):
             options = "".join(f'<li{" class=chosen" if o == d["document_choice"] else ""}>{e(o)}</li>' for o in d["options"])
-            body.append(f'<article><p><span>Decision</span> {e(d["question"])}</p><ul>{options}</ul><blockquote>{e(d["reason"])}</blockquote>{marks(f"{n}-decision-{i}")}</article>')
+            body.append(f'<article><p><span>Decision</span> {e(d["question"])}</p><ul>{options}</ul><p><span>Reason given</span> {e(d["reason"])}</p><blockquote>{e(d["quote"])}</blockquote>{marks(f"{n}-decision-{i}")}</article>')
         sections.append("<section>" + "".join(body) + "</section>")
-    return TEMPLATE.replace("{{SECTIONS}}", "".join(sections))
+    body = "".join(sections)
+    # The id keeps one page's saved marks from showing up on another.
+    return TEMPLATE.replace("{{ID}}", hashlib.sha256(body.encode()).hexdigest()[:16]).replace("{{SECTIONS}}", body)
 
 TEMPLATE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Are these questions fair?</title><style>
@@ -39,11 +41,13 @@ button:hover{background:#293961} button[aria-pressed=true]{background:#ffe14d;bo
 <header><div><h1>Are these questions fair?</h1>Fair: answerable from the document, and worth knowing before you approve. Trivial: true, but who cares. Unfair: wrong, ambiguous or a trick. <b id="left"></b></div></header>
 {{SECTIONS}}
 <script>
-const all=[...document.querySelectorAll('.marks')], key='judge:'+all.length; let saved={}; try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
+const all=[...document.querySelectorAll('.marks')], key='judge:{{ID}}'; let saved={}; try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
 function show(){all.forEach(m=>m.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',saved[m.dataset.key]===b.dataset.choice)));
  const n=all.filter(m=>!saved[m.dataset.key]).length; document.getElementById('left').textContent=n?n+' left':'All done. Go back to the terminal.'}
 document.addEventListener('click',e=>{const b=e.target.closest('.marks button'); if(!b)return; saved[b.parentElement.dataset.key]=b.dataset.choice; localStorage.setItem(key,JSON.stringify(saved)); show()}); show();
 </script></body></html>"""
 
 if __name__ == "__main__":
+    if len(sys.argv) < 3 or not sys.argv[1].endswith(".html"):   # or it would write the page over the first questions file
+        sys.exit(__doc__)
     pathlib.Path(sys.argv[1]).write_text(page(sys.argv[2:]))

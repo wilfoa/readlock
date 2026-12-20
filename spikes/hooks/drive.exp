@@ -5,6 +5,12 @@
 set dir [file normalize [lindex $argv 0]]; set scenario [lindex $argv 1]; set hold [lindex $argv 2]
 set here [file dirname [file normalize [info script]]]
 log_user 0
+if {$argc != 3 || $scenario ni {stop sleep ask-context ask-deny esc} || ![string is digit -strict $hold]} {
+  puts "usage: drive.exp <test folder> <stop|sleep|ask-context|ask-deny|esc> <hold seconds>"; exit 2
+}
+if {[llength [glob -nocomplain -directory $dir *.json pid-* wait.log work/*]]} {
+  puts "error=$dir has files from an earlier run, which would count as this one's. Use a new folder."; exit 2
+}
 file mkdir $dir/work
 log_file -noappend $dir/screen.log
 set env(SPIKE_DIR) $dir

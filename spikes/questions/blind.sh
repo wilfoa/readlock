@@ -2,6 +2,7 @@
 # usage: blind.sh <request.txt> <questions.json> [model=sonnet]
 # A Claude that never saw the document guesses every claim. Each wording is asked separately, so one can't give away the other.
 request=$1 questions=$2 model=${3:-sonnet} here=$(cd "$(dirname "$0")" && pwd)
+[ -r "$request" ] && [ -r "$questions" ] || { echo "usage: blind.sh <request.txt> <questions.json> [model]   Both files must exist." >&2; exit 2; }
 work=$(mktemp -d) || exit 1; trap 'rm -rf "${work:?}"' EXIT
 schema='{"type":"object","additionalProperties":false,"required":["answers"],"properties":{"answers":{"type":"array","items":{"type":"boolean"}}}}'
 guess() {
