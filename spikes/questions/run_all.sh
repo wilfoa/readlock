@@ -3,12 +3,13 @@
 cd "$(dirname "$0")" || exit 1
 unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT
 [ $# -gt 0 ] || set -- sonnet haiku
+v=${VARIANT:-}
 # One at a time: the seconds are part of the result.
 for model in "$@"; do for doc in out/docs/*.md; do ./write.sh "$doc" "${doc%.md}.request.txt" "$model" > /dev/null; done; done
 # Guessing isn't timed, so run a few at once.
-for model in "$@"; do for doc in out/docs/*.md; do n=$(basename "$doc" .md); [ -s "out/$n.$model.json" ] && echo "$n $model"; done; done |
+for model in "$@"; do for doc in out/docs/*.md; do n=$(basename "$doc" .md); [ -s "out/$n.$model$v.json" ] && echo "$n $model$v"; done; done |
   xargs -P 4 -L 1 bash -c './blind.sh "out/docs/$0.request.txt" "out/$0.$1.json" > "out/$0.$1.blind.json"'
-for model in "$@"; do
+for model in "${@/%/$v}"; do
   echo "== $model"
   for doc in out/docs/*.md; do
     n=$(basename "$doc" .md); b=$(jq -r '"\(.right)/\(.of)"' "out/$n.$model.blind.json" 2>/dev/null)

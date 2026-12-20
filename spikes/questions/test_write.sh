@@ -36,4 +36,8 @@ fresh; for i in 1 2; do echo '{"structured_output":{"answers":[true,true,true,tr
 check "guesses are scored against the right answers" "$(./blind.sh "$t/r.txt" "$t/q.json" m | jq -c '[.right,.of]')" "[6,12]"
 fresh; for i in 1 2; do echo '{"structured_output":{"answers":[true]}}' > "$REPLIES/$i"; done
 ./blind.sh "$t/r.txt" "$t/q.json" m > /dev/null 2>&1; check "too few guesses is an error" "$([ $? -ne 0 ] && echo error)" error
+fresh; jq '.structured_output.claims |= map(.first = {if_true: "a", if_false: "b"} | .second = {if_true: "c", if_false: "d"})' "$t/good" > "$REPLIES/1"
+VARIANT=-pairs ./write.sh "$t/d.md" "$t/r.txt" m > /dev/null
+check "pairs become claims under their own name" "$?:$(jq -r '[.claims[].first | has("text") and has("answer")] | all' "$OUT_DIR/d.m-pairs.json" 2>/dev/null)" "0:true"
+check "pairs use their own prompt" "$(grep -q 'if_false' "$REPLIES/input-1" && echo yes)" yes
 rm -rf "${t:?}"; [ $fail = 0 ] && echo "all writer tests passed"; exit $fail

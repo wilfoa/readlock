@@ -66,5 +66,23 @@ class Check(unittest.TestCase):
         data = copy.deepcopy(GOOD); data["why_stated"] = False; data["claims"][1]["topic"] = "what"
         self.assertEqual(self.run_check(data)[0], 0)
 
+class Pick(unittest.TestCase):
+    """pick.py turns true/false pairs into claims, choosing at random which version is shown."""
+    PAIRS = {"claims": [{"topic": "what", "quote": "q", "first": {"if_true": f"T{i}", "if_false": f"F{i}"},
+                         "second": {"if_true": f"t{i}", "if_false": f"f{i}"}} for i in range(200)]}
+    def pick(self):
+        r = subprocess.run([sys.executable, str(HERE/"pick.py")], input=json.dumps(self.PAIRS), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)["claims"]
+    def test_the_answer_matches_the_version_shown(self):
+        for i, c in enumerate(self.pick()):
+            self.assertEqual(c["first"], {"text": f"T{i}" if c["first"]["answer"] else f"F{i}", "answer": c["first"]["answer"]})
+            self.assertEqual(c["second"]["text"], f"t{i}" if c["second"]["answer"] else f"f{i}")
+            self.assertEqual((c["topic"], c["quote"]), ("what", "q"))
+    def test_answers_are_balanced_and_the_second_does_not_follow_the_first(self):
+        claims = self.pick()
+        self.assertTrue(70 < sum(c["first"]["answer"] for c in claims) < 130)
+        self.assertTrue(70 < sum(c["first"]["answer"] == c["second"]["answer"] for c in claims) < 130)
+
 if __name__ == "__main__":
     unittest.main()
