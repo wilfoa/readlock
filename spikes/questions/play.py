@@ -7,6 +7,7 @@ HERE = pathlib.Path(__file__).parent
 READLOCK = os.environ.get("READLOCK", str(HERE / "../../.build/debug/readlock"))
 HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$")
 FENCE = re.compile(r"^ {0,3}(```|~~~)")
+DIVIDER = re.compile(r"^\s*\|?\s*:?-{3,}")
 
 def layout(doc, passages):
     """Headings and passages in document order. Code keeps its line breaks."""
@@ -16,6 +17,8 @@ def layout(doc, passages):
             fenced = not fenced
         elif not fenced and (m := HEADING.match(line)):
             items.append({"kind": "heading", "text": m.group(1), "line": n})
+        elif not fenced and "|" in line and n < len(lines) and DIVIDER.match(lines[n]):
+            items.append({"kind": "tableHead", "text": line.strip(), "line": n})
     for p in passages:
         item = dict(p)
         if p["kind"] == "code":
@@ -37,10 +40,13 @@ def inline(text):
 def render(item):
     if item["kind"] == "heading":
         return f"<h3>{inline(item['text'])}</h3>"
+    cells = lambda: "".join(f"<span>{inline(c.strip())}</span>" for c in item["text"].strip().strip("|").split("|"))
+    if item["kind"] == "tableHead":
+        return f"<div class='row head'>{cells()}</div>"
     if item["kind"] == "code":
         body = f"<pre>{html.escape(item['text'], quote=False)}</pre>"
     elif item["kind"] == "tableRow":
-        body = "<div class=row>" + "".join(f"<span>{inline(c.strip())}</span>" for c in item["text"].strip().strip("|").split("|")) + "</div>"
+        body = f"<div class=row>{cells()}</div>"
     else:
         body = ("• " if item["kind"] == "listItem" else "") + inline(item["text"])
     return f'<div class="p {item["kind"]}" data-id="{item["id"]}" tabindex="0" role="button">{body}</div>'
@@ -74,7 +80,7 @@ body{margin:0;background:#1d2a49;color:#eef2fb;font:17px/1.5 system-ui,sans-seri
 button{font:inherit;color:inherit;background:none;border:1px solid #41537f;border-radius:8px;padding:6px 16px;cursor:pointer} button:hover{background:#293961}
 #doc{background:#fbfcfe;color:#1a2232;padding:24px 40px 60vh;font:17px/1.55 ui-serif,Georgia,serif}
 h3{font:600 19px system-ui,sans-serif;margin:26px 0 6px} .p{padding:6px 10px;margin:2px -10px;border-radius:6px;cursor:pointer}
-.p:hover{background:#eef1f8} .listItem{padding-left:26px} .row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;font-size:15px}
+.p:hover{background:#eef1f8} .listItem{padding-left:26px} .head{font-weight:600;padding:6px 0 0} .row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;font-size:15px}
 pre{margin:0;white-space:pre-wrap;font-size:14px} code{font-size:.9em;background:#eef1f8;padding:0 3px;border-radius:3px}
 .answer{background:#c9f2d3!important;outline:2px solid #1f9d4c} .wrong{background:#ffd5d5!important;outline:2px solid #c93838}
 :focus-visible{outline:3px solid #ffb703;outline-offset:2px}</style></head><body>

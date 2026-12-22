@@ -131,6 +131,13 @@ class Play(unittest.TestCase):
         self.assertEqual(play.layout(doc, [passage(0, "``` # not a heading ```", "code") | {"line": 1}])[0]["kind"], "code")
         self.assertEqual(len(play.layout(doc, [passage(0, "x", "code") | {"line": 1}])), 1)
 
+    def test_shows_table_headers_without_making_them_clickable(self):
+        doc = "| Size | Time |\n|---|---|\n| big | 4 s |\n"
+        items = play.layout(doc, [passage(0, "| big | 4 s |", "tableRow") | {"line": 3}])
+        self.assertEqual([i["kind"] for i in items], ["tableHead", "tableRow"])
+        self.assertNotIn("data-id", play.render(items[0]))
+        self.assertIn("<span>Size</span>", play.render(items[0]))
+
     def test_shows_text_not_markup(self):
         html = play.inline("<script>x</script> **bold** `code` [link](http://a)")
         self.assertEqual(html, "&lt;script&gt;x&lt;/script&gt; <b>bold</b> <code>code</code> link")
