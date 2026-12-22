@@ -32,6 +32,31 @@ body{background:var(--ink);color:var(--text);font:16px/1.5 var(--ui)}
 .docname{font:600 13px var(--ui);text-transform:uppercase;letter-spacing:.06em;color:var(--paper-soft);margin:0 0 10px}
 .doc+.doc{margin-top:64px;padding-top:32px;border-top:2px solid #d9deea}
 .note{font:15px/1.4 var(--ui);background:var(--changed);padding:8px 12px;border-radius:6px;max-width:none}
+.quiz{overflow:auto;background:var(--paper);color:var(--paper-text)}
+.quiz[hidden],.scroll[hidden]{display:none}
+.sheet{padding:clamp(28px,5vw,72px);max-width:800px;margin:auto;font:18px/1.55 var(--ui)}
+.sheet h1{font-size:28px;line-height:1.25;margin:0 0 8px}
+.sheet h1:focus{outline:none}
+.sheet p{margin:6px 0}
+.sheet .soft{color:var(--paper-soft)}
+.sheet fieldset{border:0;margin:0;padding:0}
+.sheet legend{font-size:23px;font-weight:600;line-height:1.35;margin:0 0 20px;padding:0}
+.sheet label{display:flex;gap:12px;align-items:baseline;padding:14px 16px;margin:10px 0;border:1px solid #c3cbdc;border-radius:10px;cursor:pointer}
+.sheet label:hover{border-color:var(--ink)}
+.sheet label:has(:checked){border-color:var(--ink);background:#e9edf8}
+.sheet label:has(:focus-visible){outline:3px solid #5b76c7;outline-offset:2px}
+.sheet input{accent-color:var(--ink);outline:none}
+.sheet .row{display:flex;gap:10px;margin-top:24px}
+.sheet button{font:600 16px var(--ui);padding:11px 22px;border-radius:8px;border:1px solid var(--ink);background:none;color:var(--ink);cursor:pointer}
+.sheet button.main{background:var(--ink);color:#fff}
+.sheet button:disabled{opacity:.45;cursor:default}
+.sheet button:focus-visible,.sheet textarea:focus-visible{outline:3px solid #5b76c7;outline-offset:2px}
+.miss{border-top:1px solid #d9deea;margin-top:28px;padding-top:24px}
+.miss h2{font-size:20px;line-height:1.35;margin:0 0 12px}
+.miss .was,.miss .is{border-left:4px solid #b3372f;padding-left:14px;margin:14px 0}
+.miss .is{border-color:#1d7a4b}
+.miss blockquote{margin:8px 0;padding:8px 14px;background:var(--changed);border-radius:6px;font:17px/1.5 var(--read)}
+.sheet textarea{font:inherit;width:100%;margin-top:14px;padding:10px 12px;border:1px solid #c3cbdc;border-radius:8px;background:#fff;color:inherit}
 .clock{padding:32px 26px 76px;display:flex;flex-direction:column;gap:14px;border-left:1px solid var(--ink-line)}
 .clock h1{font-size:20px;margin:0;font-weight:600}
 .clock time{font:600 44px/1 var(--ui);font-variant-numeric:tabular-nums}

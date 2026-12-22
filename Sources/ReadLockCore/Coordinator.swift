@@ -123,10 +123,10 @@ public struct Coordinator: Sendable {
         return [.warn(job)]
     }
 
-    /// Requests still waiting get the verdict. If none is left to hear an approval, it goes to the clipboard.
+    /// Requests still waiting get the verdict. If none is left to hear it, it goes to the clipboard.
     func answer(_ job: Job, _ verdict: Verdict) -> [Action] {
         let waiting = job.requests.filter { !left.contains($0) }
-        if waiting.isEmpty { return verdict == .approved ? [.copy(approvalMessage(job.documents))] : [] }
+        if waiting.isEmpty { return verdictMessage(verdict, job.documents).map { [.copy($0)] } ?? [] }
         return waiting.map { .reply($0, verdict) }
     }
 

@@ -16,7 +16,7 @@ import WebKit
     }
 
     func run(seconds: Double, paths: [String]) {
-        let view = reader.make(readings: PageCheck.readings(paths), seconds: seconds) { [weak self] verdict in self?.verdicts.append(verdict.rawValue) }
+        let view = reader.make(readings: PageCheck.readings(paths), seconds: seconds, quiz: nil) { [weak self] verdict in self?.verdicts.append(verdict.name) }
         window.contentView = view
         guard let web = view as? WKWebView else { return fail("no web view") }
         let start = Date()
@@ -47,6 +47,69 @@ import WebKit
             out["verdicts"] = verdicts
             let data = try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
             print(String(decoding: data, as: UTF8.self))
+            exit(0)
+        }
+    }
+
+    /// --check-quiz <seconds> <approve|changes|fresh|wait> <file>...: plays the quiz in the hidden page. Expects a stand-in claude whose right options say "The right one".
+    func runQuiz(seconds: Double, scenario: String, paths: [String]) {
+        let maker = QuizMaker.make(PageCheck.readings(paths), settings: Settings(), log: { [weak self] in self?.step($0) })
+        let view = reader.make(readings: maker.readings, seconds: seconds, quiz: maker) { [weak self] v in
+            if case .changes(let note) = v { self?.verdicts.append("changes: \(note)") } else { self?.verdicts.append(v.name) }
+        }
+        window.contentView = view
+        guard let web = view as? WKWebView else { return fail("no web view") }
+        let state = "JSON.stringify({phase: state.phase, button: document.querySelector('#quizme').textContent, off: document.querySelector('#quizme').disabled, hidden: document.querySelector('#quizme').hidden, quiz: !document.querySelector('#quiz').hidden, text: document.querySelector('#quiz').innerText, sent: JSON.stringify(state), closeOff: document.querySelector('#close').disabled, note: document.querySelector('#quiznote').textContent})"
+        func post(_ message: String) async { _ = await js(web, "window.webkit.messageHandlers.readlock.postMessage(\(message)); 'sent'"); try? await Task.sleep(for: .milliseconds(80)) }
+        func until(_ phase: Quiz.Phase, _ limit: Double = 10) async { let end = Date().addingTimeInterval(limit); while maker.quiz.phase != phase, Date() < end { try? await Task.sleep(for: .milliseconds(50)) }; try? await Task.sleep(for: .milliseconds(100)) }
+        func click(_ selector: String) async { _ = await js(web, "document.querySelector('\(selector)').click(); 'clicked'"); try? await Task.sleep(for: .milliseconds(80)) }
+        /// Answers the whole set, getting the first `wrong` wrong.
+        func play(wrong: Int) async {
+            for i in 0..<maker.quiz.set.count {
+                _ = await js(web, "[...document.querySelectorAll('#quiz label')].find(l => (l.innerText.trim() === 'The right one') !== \(i < wrong)).querySelector('input').click(); 'picked'")
+                await click("#quiz button.main")
+            }
+        }
+        func picture(_ name: String) async {
+            guard let folder = ProcessInfo.processInfo.environment["READLOCK_PICTURES"], let image = try? await web.takeSnapshot(configuration: nil), let tiff = image.tiffRepresentation else { return }
+            try? NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appending(path: name + ".png"))
+        }
+        Task { @MainActor in
+            while web.isLoading || web.url == nil { try? await Task.sleep(for: .milliseconds(50)) }
+            var out: [String: Any] = [:]
+            maker.begin()
+            try? await Task.sleep(for: .milliseconds(100))
+            out["writing"] = await json(web, state)
+            for m in ["{action: 'quiz'}", "{action: 'submit', picks: [0]}", "{action: 'approve'}", "{action: 'changes', note: 'x'}", "{action: 'close'}", "{action: 'next'}", "'junk'"] { await post(m) }
+            out["early"] = verdicts
+            if scenario == "wait" {         // straight to the quiz, before it's written
+                await click("#quizme"); out["waiting"] = await json(web, state); await picture("waiting")
+                await until(.asking, 20); out["arrived"] = await json(web, state); out["verdicts"] = verdicts
+                print(String(decoding: try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), as: UTF8.self))
+                exit(0)
+            }
+            await until(.ready, 20); out["ready"] = await json(web, state); await picture("ready")
+            await click("#quizme"); out["asking"] = await json(web, state); await picture("asking")
+            for m in ["{action: 'submit', picks: []}", "{action: 'submit', picks: [9, 9, 9]}", "{action: 'submit', picks: 'all'}", "{action: 'approve'}", "{action: 'close'}"] { await post(m) }
+            out["stillAsking"] = maker.quiz.phase.rawValue; out["early2"] = verdicts
+            if let pid = (web.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value, pid > 0 { kill(pid, SIGKILL) }
+            try? await Task.sleep(for: .seconds(1.5)); out["afterCrash"] = await json(web, state)
+            await click("#quizme"); await play(wrong: 1)
+            out["review"] = await json(web, state); await picture("review")
+            await click("#quiz button.main"); out["again"] = await json(web, state)
+            if scenario == "fresh" {
+                await play(wrong: 1); out["review2"] = await json(web, state)
+                await until(.review, 1); try? await Task.sleep(for: .seconds(2))
+                await click("#quiz button.main"); await until(.asking, 3); out["fresh"] = await json(web, state)
+            }
+            await play(wrong: 0); out["passed"] = await json(web, state); await picture("passed")
+            if scenario == "changes" {
+                _ = await js(web, "const t = document.querySelector('#missing'); t.value = ' Use UTC '; t.dispatchEvent(new Event('input')); 'typed'")
+                out["button"] = await js(web, "document.querySelector('#quiz button.main').textContent")
+            }
+            await click("#quiz button.main"); try? await Task.sleep(for: .milliseconds(200))
+            out["verdicts"] = verdicts
+            print(String(decoding: try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), as: UTF8.self))
             exit(0)
         }
     }

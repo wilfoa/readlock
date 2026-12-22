@@ -9,7 +9,7 @@ Amir finished reading a real spec and plan, then sat locked until the timer ran 
 ## What you see
 
 1. The Mac locks with the document, its timer and a **Quiz me** button. There's no choice to make first.
-2. Until the questions are ready, the button is off and says "Writing your questions".
+2. You can wait for the timer, or press the button at any moment, from the first second on. It only swaps the document for the quiz: the Mac stays locked while you read and while you answer, and the timer keeps running. If the questions aren't ready yet, the quiz screen says "Writing your questions" and shows them as soon as they are. (Amir, 2026-12-22)
 3. Press it at any time. You answer the whole set, one question at a time, and hear nothing about right or wrong until the end. You can go back to the document; your answers are kept and the timer keeps running. **(call)**
 4. **All right:** you've passed.
 5. **Any wrong:** you see only those. Each shows your answer and what's wrong with it, the correct answer and why, and the passages that prove it. Then you get a new question on each of those points.
@@ -32,7 +32,7 @@ When the timer ends, the lock ends as it does today, whatever state the quiz is 
 - The app runs `claude -p` with hooks and tools off, as in `spikes/quiz/quiz.py`. Writing starts with the warning, or while a document waits for a call to end. In the test it took about 1½ to 2½ minutes with checks; the first job is to get that under 90 seconds. **(call)**
 - The answers stay in the app. The page gets them only for questions you've already answered.
 - It uses your Claude account and sends the document to Claude, which wrote it. The README has to say so, and a setting turns the quiz off. **(call)**
-- If the questions can't be written, the button says so, you read until the timer ends, and the log says why.
+- If the questions can't be written, the lock says so, you read until the timer ends, and the log says why.
 
 ## Not in this version
 

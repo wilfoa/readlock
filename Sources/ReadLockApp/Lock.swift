@@ -35,7 +35,7 @@ final class LockWindow: NSWindow {
         self.log = log
     }
 
-    func lock(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict?) -> Void) {
+    func lock(readings: [Reading], seconds: TimeInterval, quiz: QuizMaker?, done: @escaping @MainActor (Verdict?) -> Void) {
         guard watchdog.start(path: watchdogPath, stopped: { [weak self] in self?.watchdogStopped() }) else {
             log("no watchdog")
             Notifier.post("ReadLock couldn't start its watchdog, so it didn't lock \(fileNames(readings.map(\.path))).")
@@ -47,7 +47,7 @@ final class LockWindow: NSWindow {
         }
         // Keep timers on time while the display sleeps, so App Nap can't starve the watchdog's heartbeat.
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "ReadLock is showing a document")
-        let view = content.make(readings: readings, seconds: seconds) { [weak self] verdict in self?.finish?(verdict) }
+        let view = content.make(readings: readings, seconds: seconds, quiz: quiz) { [weak self] verdict in self?.finish?(verdict) }
         main = makeMainWindow(view)
         engage()
         #if DEBUG

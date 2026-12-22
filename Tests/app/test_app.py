@@ -13,7 +13,7 @@ class App(unittest.TestCase):
         self.settings(warningSeconds=0.5)
         self.doc = self.work / "x-design.md"; self.doc.write_text("A short design with a handful of words in it.\n")
         self.env = {**os.environ, "READLOCK_HOME": str(self.home), "READLOCK_NOTIFY_LOG": str(self.home / "notified"), "CLAUDE_CODE_ENTRYPOINT": "cli",
-                    "READLOCK_FAKE_AWAY": "0"}     # the countdown mustn't depend on whether this Mac's screen is locked right now
+                    "READLOCK_FAKE_AWAY": "0", "READLOCK_FAKE_CALL": "", "READLOCK_CLAUDE": str(ROOT / "Tests/app/fake_claude.py"), "FAKE_CLAUDE_LOG": str(self.home / "claude-calls")}     # the countdown mustn't depend on whether this Mac's screen is locked right now
         self.apps = []
 
     def tearDown(self):
@@ -181,6 +181,7 @@ class App(unittest.TestCase):
         return subprocess.run([str(APP), "--busy"], env=self.env, capture_output=True, text=True, timeout=10).stdout.strip()
 
     def test_playing_sound_isnt_a_call(self):
+        del self.env["READLOCK_FAKE_CALL"]
         if self.busy() != "none": self.skipTest("a microphone or camera is already in use")
         silence = self.home / "silence.wav"
         with wave.open(str(silence), "wb") as w:
@@ -249,6 +250,76 @@ class App(unittest.TestCase):
         c = self.check_page(1, short)
         self.assertTrue(c["before"]["approve"])
         self.assertEqual(c["verdicts"], ["approved"])
+
+    def check_quiz(self, scenario, seconds=60):
+        self.doc.write_text("# Exports\n\nWhen an export fails, the job waits for the next morning and runs again.\n")
+        r = subprocess.run([str(APP), "--check-quiz", str(seconds), scenario, str(self.doc)], env=self.env, capture_output=True, text=True, timeout=50)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_passing_the_quiz_ends_the_lock_early(self):
+        q = self.check_quiz("approve")
+        self.assertEqual((q["writing"]["button"], q["writing"]["off"]), ("Quiz me", False))
+        self.assertEqual((q["early"], q["early2"], q["stillAsking"]), ([], [], "asking"))    # made-up messages do nothing
+        self.assertEqual((q["ready"]["button"], q["ready"]["off"], q["ready"]["quiz"]), ("Quiz me", False, False))
+        self.assertIn("Question 1 of 3", q["asking"]["text"])
+        self.assertNotIn("Because it says so", q["asking"]["sent"])                          # no answers before you've answered
+        self.assertNotIn('"right"', q["asking"]["sent"])
+        self.assertEqual((q["afterCrash"]["phase"], q["afterCrash"]["button"]), ("asking", "Back to the quiz"))
+        for part in ("2 of 3 right", "You chose", "Correct answer", "The right one", "Because it says so.", "When an export fails"): self.assertIn(part, q["review"]["text"])
+        self.assertIn("Question 1 of 1", q["again"]["text"]); self.assertIn("second?", q["again"]["text"])
+        self.assertTrue(q["again"]["closeOff"]); self.assertFalse(q["passed"]["closeOff"])
+        self.assertEqual(q["verdicts"], ["approved"])
+
+    def test_you_can_go_to_the_quiz_before_its_written_and_stay_locked(self):
+        self.env["FAKE_CLAUDE_DELAY"] = "1"
+        q = self.check_quiz("wait")
+        self.assertEqual((q["waiting"]["phase"], q["waiting"]["quiz"], q["waiting"]["button"], q["waiting"]["closeOff"]), ("writing", True, "Back to the document", True))
+        self.assertIn("Writing your questions", q["waiting"]["text"])
+        self.assertEqual((q["arrived"]["quiz"], q["arrived"]["closeOff"], q["verdicts"]), (True, True, []))
+        self.assertIn("Question 1 of 3", q["arrived"]["text"])
+
+    def test_a_note_after_the_quiz_goes_to_claude(self):
+        q = self.check_quiz("changes")
+        self.assertEqual((q["button"], q["verdicts"]), ("Send to Claude", ["changes: Use UTC"]))
+
+    def test_missing_a_point_twice_gets_fresh_questions(self):
+        q = self.check_quiz("fresh")
+        self.assertIn("0 of 1 right", q["review2"]["text"]); self.assertIn("third?", q["fresh"]["text"])
+        self.assertEqual(q["verdicts"], ["approved"])
+
+    def calls(self):
+        f = self.home / "claude-calls"
+        return [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
+
+    def test_the_quiz_is_written_from_the_warning_on(self):
+        self.settings(warningSeconds=30); self.start_app(); self.note()
+        self.stop_in_background()
+        self.wait_for_log("quiz ready", 10)
+        self.assertNotIn("lock x-design.md", self.log())
+        calls = self.calls()
+        self.assertEqual({c["model"] for c in calls if c["kind"] == "write"}, {"opus"})
+        self.assertTrue(all(c["cwd_empty"] for c in calls))
+        self.assertNotIn("handful of words", self.log())                                    # never the document's text
+
+    def test_no_claude_or_no_quiz_still_locks(self):
+        self.env["READLOCK_CLAUDE"] = "/nonexistent/claude"
+        self.start_app("approved", 1); self.note(); r, _ = self.stop()
+        self.assertIn("approved", r.stdout); self.assertIn("claude wasn't found", self.log())
+
+    def test_a_failing_claude_is_logged_and_the_lock_goes_on(self):
+        self.env["FAKE_CLAUDE"] = "down"
+        self.start_app("approved", 3); self.note(); r, _ = self.stop()
+        self.assertIn("approved", r.stdout); self.assertIn("no quiz: no usable questions", self.log())
+
+    def test_the_quiz_can_be_turned_off(self):
+        self.settings(warningSeconds=0.5, quiz=False)
+        self.start_app(); self.note(); self.stop()
+        self.assertEqual(self.calls(), [])
+
+    def test_changes_reach_claude(self):
+        self.start_app("changes", 1); self.note(); r, _ = self.stop()
+        self.assertIn("Use UTC", r.stdout); self.assertIn("block", r.stdout)
 
     def test_only_one_copy_runs(self):
         self.start_app()

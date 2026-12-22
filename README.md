@@ -1,6 +1,6 @@
 # ReadLock
 
-When Claude Code finishes a spec or a plan, ReadLock locks your Mac with the document on screen. It unlocks once you've had time to read it.
+When Claude Code finishes a spec or a plan, ReadLock locks your Mac with the document on screen. It unlocks once you've had time to read it, or sooner if you pass a quiz about it.
 
 It's half a joke about approving documents nobody read, and fully meant for daily use.
 
@@ -10,6 +10,16 @@ It's half a joke about approving documents nobody read, and fully meant for dail
 2. A notification says ReadLock locks in 10 seconds.
 3. Your screens are covered, and the document is on the main one. A timer counts down the time it takes to read it, at 230 words a minute.
 4. When the timer ends, Close lets you go, and Claude carries on as usual. When there are fewer than 300 words to read, there is also Approve. It tells Claude you approved, so it continues on its own.
+
+### Quiz me
+
+Press **Quiz me** at any time during a lock to swap the document for questions about what it means and how it works. The Mac stays locked and the timer keeps running. Claude needs about a minute to write the questions. If you get there first, they appear as soon as they're ready.
+
+1. Answer the whole set. You can go back to the document, and your answers are kept.
+2. If you missed any, you see the correct answers and why, then get new questions on those points.
+3. Once every point is right, you can approve the document, or write what's wrong with it and send that to Claude.
+
+The quiz never makes a lock longer: when the timer ends, you can always leave.
 
 ReadLock doesn't lock you again for a document you've already read, unless it changed by more than 300 words. After a smaller change you get a notification instead. After a bigger one, you read only the changed passages, which are highlighted.
 
@@ -21,7 +31,7 @@ It never locks during a call (microphone or camera in use), more than once every
 - **Restart Mac** (bottom right) restarts it. Other apps can still ask about unsaved work. If the Mac is still up a minute later, the lock comes back.
 - Turning the Mac off and on works too.
 
-Nothing else ends a lock early, including Cmd-Q, Cmd-Tab and Force Quit.
+Apart from passing the quiz, nothing else ends a lock early, including Cmd-Q, Cmd-Tab and Force Quit.
 
 ## Install
 
@@ -58,19 +68,24 @@ The menu bar icon (a closed book) shows what ReadLock is doing. It can pause Rea
 | `dailyMinutes` | 60 | The most time ReadLock locks you in a day |
 | `minutesBetweenLocks` | 5 | The shortest gap between two locks |
 | `warningSeconds` | 10 | How long the notification comes before the lock |
+| `quiz` | true | Whether Claude writes a quiz for each lock |
+| `quizModel` | opus | The Claude model that writes the questions |
 | `folders` | the two above | Folders whose Markdown files count |
 | `nameEndings` | spec, plan, design, rfc, prd | Name endings that count |
 | `excludedFolders`, `excludedPrefixes` | temporary folders | Places that never count |
 
 ## Privacy
 
-Documents stay on your Mac. ReadLock keeps what you've read in `~/Library/Application Support/ReadLock/`, which only your user can open. Its log records file names and events, never what the documents say.
+To write the quiz, ReadLock sends the document to Claude through `claude -p`, on your own Claude account. This happens for every lock, whether or not you press Quiz me, and counts towards your usage: about $1 a lock at API prices. Set `quiz` to false to turn it off. Nothing else leaves your Mac.
+
+ReadLock keeps what you've read in `~/Library/Application Support/ReadLock/`, which only your user can open. Its log records file names and events, never what the documents say.
 
 ## When something goes wrong
 
 - If ReadLock isn't running, Claude Code carries on as if it weren't installed, and you get a notification at most once an hour.
 - If a Claude session wrote a spec without ReadLock hearing about it, you get a notification. This usually means the session started before ReadLock was installed.
 - If the app freezes during a lock, its watchdog ends the lock within 12 seconds and ReadLock restarts.
+- If the questions can't be written, the lock says there's no quiz this time, and the timer works as usual.
 - `~/Library/Application Support/ReadLock/app.log` says what happened and when.
 
 ## Building and testing

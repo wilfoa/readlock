@@ -9,13 +9,15 @@
 <body>
 <main class="reader">
   <div class="scroll" tabindex="0" aria-label="The documents to read"><div class="paper"><!--DOCUMENTS--></div></div>
+  <section class="quiz" id="quiz" aria-label="Quiz" hidden></section>
   <aside class="clock" aria-label="Time left">
     <h1 id="cl">Locked for</h1>
     <time id="t" role="timer"><!--TIME--></time>
     <div class="bar" aria-hidden="true"><i id="b"></i></div>
     <p class="soft" id="note"><!--NOTE--></p>
     <p class="soft" id="state"></p>
-    <div class="foot"><button class="primary" id="close" disabled>Close</button><!--APPROVE--></div>
+    <p class="soft" id="quiznote"></p>
+    <div class="foot"><button class="primary" id="quizme" hidden></button><button class="secondary" id="close" disabled>Close</button><!--APPROVE--></div>
     <div class="sr" aria-live="polite" id="live"></div>
   </aside>
 </main>

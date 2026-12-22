@@ -4,6 +4,10 @@ import CoreMediaIO
 /// Whether any microphone or camera is in use by anything, read from CoreAudio and CoreMediaIO. Needs no permission.
 enum CallDetector {
     static func inUse() -> String? {
+        #if DEBUG
+        // Tests can't depend on whether you're on a call right now.
+        if let fake = ProcessInfo.processInfo.environment["READLOCK_FAKE_CALL"] { return fake.isEmpty ? nil : fake }
+        #endif
         if microphones() { return "microphone" }
         if cameras() { return "camera" }
         return nil

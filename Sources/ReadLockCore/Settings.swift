@@ -11,6 +11,9 @@ public struct Settings: Codable, Equatable, Sendable {
     public var reviewWords = 300
     public var dailyMinutes = 60.0
     public var minutesBetweenLocks = 5.0
+    /// Whether Claude writes a quiz for each lock, and which model writes it.
+    public var quiz = true
+    public var quizModel = "opus"
 
     public init() {}
 
@@ -28,6 +31,8 @@ public struct Settings: Codable, Equatable, Sendable {
         try read(.reviewWords, &reviewWords)
         try read(.dailyMinutes, &dailyMinutes)
         try read(.minutesBetweenLocks, &minutesBetweenLocks)
+        try read(.quiz, &quiz)
+        try read(.quizModel, &quizModel)
     }
 
     /// Defaults when the file is missing or can't be read.

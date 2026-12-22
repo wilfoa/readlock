@@ -16,6 +16,7 @@ import ReadLockCore
     var lockedNames = ""
     var timer: Timer?
     var watcher: MissedWatcher?
+    var quizzes: [QuizMaker] = []
 
     init(home: Home, locker: Locker) {
         self.home = home
@@ -57,6 +58,7 @@ import ReadLockCore
 
     /// Hooks still waiting get no verdict, so Claude carries on.
     func stop() {
+        dropQuizzes { _ in true }
         for (id, c) in connections { c.reply(Response(id: id, verdict: .none)) }
         unlink(home.socket)
     }
@@ -116,6 +118,28 @@ import ReadLockCore
         if need.isEmpty { return perform([.reply(r.id, .none)]) }
         checkCall(Date(), arriving: true)
         perform(coordinator.handle(.request(Request(id: r.id, session: r.session, event: r.event, documents: need)), at: Date()))
+        if call != nil, coordinator.waiting > 0 { _ = quiz(for: readings(need)) }     // written while the call goes on
+    }
+
+    func readings(_ documents: [String]) -> [Reading] {
+        documents.compactMap { reading($0, history: history, reviewWords: settings.reviewWords) }
+    }
+
+    /// The quiz being written for exactly these texts, or a new one.
+    func quiz(for readings: [Reading]) -> QuizMaker? {
+        guard settings.quiz, !readings.isEmpty else { return nil }
+        if let made = quizzes.first(where: { $0.readings == readings }) { return made }
+        let paths = readings.map(\.path)
+        dropQuizzes { $0.readings.map(\.path) == paths }       // written for an earlier text
+        let made = QuizMaker.make(readings, settings: settings, log: { [weak self] in self?.log($0) })
+        quizzes.append(made)
+        made.begin()
+        return made
+    }
+
+    func dropQuizzes(_ which: (QuizMaker) -> Bool) {
+        quizzes.filter(which).forEach { $0.cancel() }
+        quizzes.removeAll(where: which)
     }
 
     func tick() {
@@ -142,6 +166,7 @@ import ReadLockCore
             case .warn(let job):
                 log("warn \(fileNames(job.documents))")
                 Notifier.post("ReadLock locks in \(Int(settings.warningSeconds)) seconds to show \(fileNames(job.documents)).")
+                _ = quiz(for: readings(job.documents))
             case .cancelWarning:
                 log("warning cancelled")
             case .lock(let job):
@@ -159,7 +184,7 @@ import ReadLockCore
     }
 
     func startLock(_ job: Job) {
-        let readings = job.documents.compactMap { reading($0, history: history, reviewWords: settings.reviewWords) }
+        let readings = readings(job.documents)
         guard !readings.isEmpty else {
             log("nothing left to lock")
             return perform(coordinator.handle(.finished(job, .none), at: Date()))
@@ -169,7 +194,7 @@ import ReadLockCore
         lockedNames = fileNames(readings.map(\.path))
         log("lock \(lockedNames) for \(Int(seconds)) s")
         perform(coordinator.handle(.started(job, seconds: seconds), at: Date()))
-        locker.lock(readings: readings, seconds: seconds) { [weak self] verdict in
+        locker.lock(readings: readings, seconds: seconds, quiz: quiz(for: readings)) { [weak self] verdict in
             self?.finished(job, readings, verdict)
         }
     }
@@ -177,15 +202,17 @@ import ReadLockCore
     /// A nil verdict means the lock never showed, so nothing counts as reviewed.
     func finished(_ job: Job, _ readings: [Reading], _ verdict: Verdict?) {
         if let verdict {
-            for r in readings { history.record(path: r.path, text: r.text, outcome: verdict == .approved ? .approved : .closed) }
+            for r in readings { history.record(path: r.path, text: r.text, outcome: verdict.outcome) }
         }
+        dropQuizzes { $0.readings == readings }
         try? FileManager.default.removeItem(at: lockedFile)
-        log("finished \(verdict?.rawValue ?? "without locking")")
+        log("finished \(verdict?.name ?? "without locking")")
         perform(coordinator.handle(.finished(job, verdict ?? .none), at: Date()))
     }
 
     func pause() {
         pausedUntil = Date().addingTimeInterval(3600)
+        dropQuizzes { _ in true }
         perform(coordinator.handle(.paused, at: Date()))
     }
 

@@ -9,8 +9,14 @@ public enum Review: Equatable, Sendable {
     case removed(words: Int)
 }
 
-/// All three count as reviewed.
-public enum Outcome: String, Codable, Sendable { case closed, approved, skipped }
+/// All of them count as reviewed. After `changes`, any revision is reviewed again, however small.
+public enum Outcome: String, Codable, Sendable { case closed, approved, skipped, changes }
+
+extension Verdict {
+    public var outcome: Outcome {
+        switch self { case .none: .closed; case .approved: .approved; case .changes: .changes }
+    }
+}
 
 /// What you last reviewed of each document. Kept in a private folder, because it holds the documents' text.
 public final class History {
@@ -42,7 +48,7 @@ public final class History {
         if last.text == text { return .none }
         let (words, edited) = changes(from: passages(in: last.text), to: passages(in: text))
         if words == 0 { return .none }
-        if words < reviewWords { return .notify(changedWords: words) }
+        if last.outcome != .changes, words < reviewWords { return .notify(changedWords: words) }
         return edited.isEmpty ? .removed(words: words) : .changes(passages: edited)
     }
 

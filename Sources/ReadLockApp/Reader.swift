@@ -2,7 +2,7 @@ import AppKit
 import ReadLockCore
 import WebKit
 
-/// The reading screen: the documents, time left, Close, and Approve when there's little to read.
+/// The reading screen: the documents, the quiz, time left, Close, and Approve when there's little to read or you passed the quiz.
 /// The countdown runs here and pauses while the display sleeps or macOS is locked. The page can't navigate anywhere.
 @MainActor final class Reader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     let settings: () -> Settings
@@ -13,15 +13,18 @@ import WebKit
     private var loaded = false
     private var timer: Timer?
     private var page = ""
+    private var quiz: QuizMaker?
     /// True while the lock is lifted for a restart: the time left waits like it does while you're away.
     private var held = false
 
     init(settings: @escaping () -> Settings) { self.settings = settings }
 
-    func make(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) -> NSView {
+    func make(readings: [Reading], seconds: TimeInterval, quiz: QuizMaker?, done: @escaping @MainActor (Verdict) -> Void) -> NSView {
         let words = readings.words
         canApprove = words < settings().reviewWords
         held = false
+        self.quiz = quiz
+        quiz?.onChange = { [weak self] in self?.showQuiz() }
         countdown = Countdown(seconds: seconds.rounded(.up), start: Date(), away: Reader.away())
         loaded = false
         finish = { [weak self] verdict in
@@ -43,11 +46,6 @@ import WebKit
     }
 
     static func page(readings: [Reading], words: Int, seconds: TimeInterval, approve: Bool) -> String {
-        func resource(_ name: String, _ ext: String) -> String {
-            let url = Bundle.main.url(forResource: name, withExtension: ext)
-                ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Resources/\(name).\(ext)")
-            return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        }
         let documents = readings.enumerated().map { i, r in
             let label = readings.count > 1 ? "\(i + 1) of \(readings.count): \(r.name)" : r.name
             let note = r.changed == nil ? "" : "<p class=\"note\">Only the highlighted passages changed since you last reviewed it.</p>\n"
@@ -76,7 +74,6 @@ import WebKit
         web?.evaluateJavaScript("update(\(left), \(Int(countdown.total)), \(countdown.isPaused))")
     }
 
-    /// Why nobody can be reading right now: macOS is locked, or the display sleeps.
     /// macOS is locked or the display sleeps. Debug builds take READLOCK_FAKE_AWAY=1 or 0 instead, for tests.
     static func away() -> Bool {
         #if DEBUG
@@ -91,15 +88,32 @@ import WebKit
         timer?.invalidate()
         timer = nil
         page = ""
+        quiz?.cancel()
+        quiz = nil
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "readlock")
         web = nil
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         // The page only asks. The app decides, so nothing on the page can end the lock early.
-        guard countdown.left(at: Date()) == 0, let action = (message.body as? [String: Any])?["action"] as? String else { return }
-        if action == "close" { finish?(.none) }
-        if action == "approve", canApprove { finish?(.approved) }
+        guard let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
+        let passed = quiz?.quiz.phase == .passed, over = countdown.left(at: Date()) == 0
+        switch action {
+        case "quiz": quiz?.start()
+        case "submit": quiz?.submit(body["picks"] as? [Int] ?? [])
+        case "next": quiz?.next()
+        case "close" where over || passed: finish?(.none)
+        case "approve" where passed || (over && canApprove): finish?(.approved)
+        case "changes" where passed:
+            let note = (body["note"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !note.isEmpty { finish?(.changes(String(note.prefix(10_000)))) }
+        default: break
+        }
+    }
+
+    private func showQuiz() {
+        guard loaded else { return }
+        web?.evaluateJavaScript("quiz(\(quiz?.pageState ?? "{\"phase\":\"off\"}"))")
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
@@ -116,8 +130,16 @@ import WebKit
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
         update()
+        showQuiz()
         webView.window?.makeFirstResponder(webView)
     }
+}
+
+/// A file from the app's Resources, or from the source folder when there's no app around it.
+func resource(_ name: String, _ ext: String) -> String {
+    let url = Bundle.main.url(forResource: name, withExtension: ext)
+        ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Resources/\(name).\(ext)")
+    return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
 }
 
 /// WKUserContentController keeps its handlers, so this stops it keeping the reader too.

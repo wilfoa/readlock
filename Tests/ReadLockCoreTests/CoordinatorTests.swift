@@ -108,7 +108,7 @@ import Testing
         _ = c.handle(.request(a), at: at(0))
         #expect(c.handle(.disconnected(a.id), at: at(3)) == [])
         let locked = try #require(job(c.handle(.tick, at: at(10))))
-        #expect(c.handle(.finished(locked, .approved), at: at(60)) == [.copy(approvalMessage(a.documents))])
+        #expect(c.handle(.finished(locked, .approved), at: at(60)) == [.copy(verdictMessage(.approved, a.documents)!)])
     }
 
     @Test mutating func leavingDuringTheLockDoesntEndIt() throws {
@@ -116,7 +116,7 @@ import Testing
         let locked = try #require(job(c.handle(.tick, at: at(10))))
         #expect(c.handle(.disconnected(a.id), at: at(20)) == [])
         #expect(c.handle(.tick, at: at(30)) == [])
-        #expect(c.handle(.finished(locked, .approved), at: at(60)) == [.copy(approvalMessage(a.documents))])
+        #expect(c.handle(.finished(locked, .approved), at: at(60)) == [.copy(verdictMessage(.approved, a.documents)!)])
     }
 
     @Test mutating func noVerdictCopiesNothing() throws {

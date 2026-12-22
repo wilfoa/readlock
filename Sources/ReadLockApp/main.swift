@@ -49,6 +49,15 @@ if args.contains("--check-watchdog") {
     }
     app.run()
 }
+// --check-quiz <seconds> <approve|changes|fresh> <file>...: see PageCheck.
+if let i = args.firstIndex(of: "--check-quiz"), i + 3 < args.count, let seconds = Double(args[i + 1]) {
+    signal(SIGPIPE, SIG_IGN)
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    let check = PageCheck()
+    check.runQuiz(seconds: seconds, scenario: args[i + 2], paths: Array(args[(i + 3)...]))
+    app.run()
+}
 // --check-page <seconds> <file>...: see PageCheck.
 if let i = args.firstIndex(of: "--check-page"), i + 2 < args.count, let seconds = Double(args[i + 1]) {
     let app = NSApplication.shared
@@ -77,8 +86,8 @@ let content = Reader(settings: { home.settings })
 let locker: Locker
 if let i = args.firstIndex(of: "--auto") {
     // A mistyped test setting must never turn into a real lock.
-    guard i + 2 < args.count, let verdict = Verdict(rawValue: args[i + 1]), let seconds = Double(args[i + 2]) else {
-        FileHandle.standardError.write(Data("usage: --auto none|approved <seconds>\n".utf8))
+    guard i + 2 < args.count, let verdict = Verdict(name: args[i + 1], note: "Use UTC"), let seconds = Double(args[i + 2]) else {
+        FileHandle.standardError.write(Data("usage: --auto none|approved|changes <seconds>\n".utf8))
         exit(64)
     }
     locker = AutoLocker(verdict: verdict, seconds: seconds)

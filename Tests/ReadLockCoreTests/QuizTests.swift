@@ -1,0 +1,212 @@
+import Foundation
+import Testing
+@testable import ReadLockCore
+
+let quizDoc = "# Exports\n\nWhen an export fails, the job is put back at the end of the queue and tried again the next morning.\n\nReports are never faxed."
+
+func question(_ text: String = "An export breaks at noon. When does it run next?", right: Int = 1, options: [String] = ["Straight away", "The following day", "Once you ask", "Never again"],
+              quotes: [String] = ["put back at the end of the queue"], guess: Double = 0.2) -> Question {
+    Question(text: text, options: options, right: right, why: "It waits.", mistakes: ["a", "", "c", "d"], quotes: quotes, guess: guess)
+}
+func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
+    QuizPoint(point: name, kind: "mechanism", questions: [question("\(name) one", guess: guess), question("\(name) two", guess: guess)])
+}
+
+@Suite struct QuestionTests {
+    @Test func aSoundQuestionHasNoProblems() { #expect(questionProblems(question(), in: quizDoc) == []) }
+
+    @Test func badShapesAreRefused() {
+        #expect(!questionProblems(question(options: ["a", "b"]), in: quizDoc).isEmpty)
+        #expect(!questionProblems(question(right: 4), in: quizDoc).isEmpty)
+        #expect(!questionProblems(question(options: ["Same", "Same", "c", "d"]), in: quizDoc).isEmpty)
+    }
+
+    @Test func copyingTheDocumentIsRefused() {
+        let copied = question(options: ["Straight away", "At the end of the queue and tried again", "Once you ask", "Never"])
+        #expect(!questionProblems(copied, in: quizDoc).isEmpty)
+    }
+
+    @Test func quotesMustBeInTheDocumentWhateverTheSpacing() {
+        #expect(questionProblems(question(quotes: ["put back at\n the end of the queue"]), in: quizDoc) == [])
+        #expect(!questionProblems(question(quotes: ["reports are faxed daily"]), in: quizDoc).isEmpty)
+        #expect(!questionProblems(question(quotes: []), in: quizDoc).isEmpty)
+    }
+
+    @Test func anOptionWithAReasonIsRefused() {
+        #expect(!questionProblems(question(options: ["Now", "Tomorrow, because it queues", "On request", "Never"]), in: quizDoc).isEmpty)
+    }
+
+    @Test func longerDocumentsGetMorePoints() {
+        #expect([100, 300, 1500, 4000].map(pointCount(words:)) == [3, 4, 5, 6])
+    }
+
+    @Test func theHardestToGuessAreChosen() {
+        let chosen = choosePoints([point("easy", guess: 0.9), point("hard", guess: 0.1), point("mid", guess: 0.4)], want: 2)
+        #expect(chosen.map(\.point) == ["hard", "mid"])
+    }
+}
+
+@Suite struct QuizTests {
+    func ready(_ names: String...) -> Quiz { var q = Quiz(); q.add(names.map { point($0) }); return q }
+
+    @Test func writesFirstThenAsksOnlyWhenYouStart() {
+        var q = Quiz()
+        #expect(q.phase == .writing)
+        q.start(); #expect(q.phase == .writing)
+        q.add([point("a")]); #expect(q.phase == .ready)
+        q.start(); #expect(q.phase == .asking); #expect(q.set.map(\.text) == ["a one"])
+    }
+
+    @Test func allRightPasses() {
+        var q = ready("a", "b"); q.start(); q.submit([1, 1])
+        #expect(q.phase == .passed)
+    }
+
+    @Test func aMissIsReviewedThenOnlyThatPointIsAskedAgainWithANewQuestion() {
+        var q = ready("a", "b"); q.start(); q.submit([1, 0])
+        #expect(q.phase == .review)
+        #expect(q.missed == [Miss(question: point("b").questions[0], picked: 0)])
+        q.next(); #expect(q.phase == .asking); #expect(q.set.map(\.text) == ["b two"])
+        q.submit([1]); #expect(q.phase == .passed)
+    }
+
+    @Test func aSecondMissNeedsFreshQuestions() {
+        var q = ready("a"); q.start(); q.submit([0]); q.next(); q.submit([0])
+        #expect(q.phase == .review)
+        #expect(q.needsFresh.map(\.point) == ["a"])
+        q.next(); #expect(q.phase == .writing)                 // until they arrive
+        var more = point("a"); more.questions = [question("a one"), question("a three")]
+        q.add([more])
+        #expect(q.phase == .ready); q.start()
+        #expect(q.set.map(\.text) == ["a three"])              // never one you've seen
+        q.submit([1]); #expect(q.phase == .passed)
+    }
+
+    @Test func freshQuestionsThatArriveDuringTheReviewWait() {
+        var q = ready("a"); q.start(); q.submit([0]); q.next(); q.submit([0])
+        q.add([QuizPoint(point: "a", kind: "mechanism", questions: [question("a three")])])
+        #expect(q.phase == .review)
+        q.next(); #expect(q.phase == .asking); #expect(q.set.map(\.text) == ["a three"])
+    }
+
+    @Test func aPointWithNothingNewToAskEndsTheQuiz() {
+        var q = ready("a"); q.start(); q.submit([0]); q.next(); q.submit([0]); q.next()
+        q.add([]); #expect(q.phase == .unavailable)
+    }
+
+    @Test func madeUpAnswersChangeNothing() {
+        var q = ready("a", "b")
+        q.submit([1, 1]); #expect(q.phase == .ready)
+        q.start()
+        for bad in [[], [1], [1, 1, 1], [1, 4], [1, -1]] { q.submit(bad); #expect(q.phase == .asking) }
+        q.next(); #expect(q.phase == .asking)
+    }
+
+    @Test func noQuestionsMeansNoQuiz() {
+        var q = Quiz(); q.add([]); #expect(q.phase == .unavailable)
+        q = Quiz(); q.fail(); #expect(q.phase == .unavailable); q.start(); #expect(q.phase == .unavailable)
+    }
+}
+
+/// Stands in for Claude: answers each kind of call from a closure.
+struct WriterTests {
+    let reading = Reading(path: "/r/x-design.md", text: quizDoc, changed: nil)
+
+    static func batch(_ questions: [[String: Any]]) -> Data {
+        try! JSONSerialization.data(withJSONObject: ["points": [["point": "p", "kind": "mechanism", "first": questions[0], "second": questions[1]]]])
+    }
+    static func raw(_ text: String, quote: String = "put back at the end of the queue") -> [String: Any] {
+        ["text": text, "options": ["Now", "The following day", "On request", "Never"], "right": 1, "why": "w", "mistakes": ["a", "", "c", "d"], "quotes": [quote]]
+    }
+    /// The right option's place after shuffling, read from the prompt.
+    static func rights(_ prompt: String) -> [Int] {
+        prompt.split(separator: "\n").compactMap { l in l.hasSuffix(". The following day") ? Int(l.trimmingCharacters(in: .whitespaces).prefix(1)) : nil }
+    }
+    static func answer(_ kind: AskKind, _ prompt: String) -> Data {
+        switch kind {
+        case .write: return batch([raw("one \(prompt.hashValue)"), raw("two \(prompt.hashValue)")])
+        case .read: return try! JSONSerialization.data(withJSONObject: ["answers": rights(prompt).map { ["choice": $0, "problem": ""] }])
+        case .guess: return try! JSONSerialization.data(withJSONObject: ["percent": [25, 25, 25, 25]])
+        }
+    }
+
+    @Test func writesCheckedPoints() async throws {
+        let points = try await QuizWriter(template: "{{COUNT}} {{KINDS}}", ask: { k, p, _ in Self.answer(k, p) }).write([reading])
+        #expect(points.count == 3)                              // a short document wants three of the five
+        #expect(points.allSatisfy { $0.questions.count == 2 && $0.questions.allSatisfy { $0.options[$0.right] == "The following day" && $0.guess == 0.25 } })
+    }
+
+    @Test func someFailingCallsStillGiveAQuizAndAllFailingDoesnt() async throws {
+        struct Down: Error {}
+        let some = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in if k == .write, p.contains("purpose") { throw Down() }; return Self.answer(k, p) })
+        #expect(try await some.write([reading]).count == 3)
+        await #expect(throws: (any Error).self) { try await QuizWriter(template: "", ask: { _, _, _ in throw Down() }).write([reading]) }
+    }
+
+    @Test func unsoundQuestionsAreDropped() async throws {
+        let wrongReader = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in
+            k == .read ? try JSONSerialization.data(withJSONObject: ["answers": Self.rights(p).map { ["choice": ($0 + 1) % 4, "problem": ""] }]) : Self.answer(k, p) })
+        await #expect(throws: (any Error).self) { try await wrongReader.write([reading]) }
+        let badQuote = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in k == .write ? Self.batch([Self.raw("x", quote: "not there at all"), Self.raw("y")]) : Self.answer(k, p) })
+        await #expect(throws: (any Error).self) { try await badQuote.write([reading]) }
+    }
+
+    @Test func aReviewOfChangesNamesOnlyTheChangedPassages() async throws {
+        let seen = Seen2()
+        let id = passages(in: quizDoc).first { $0.text.contains("faxed") }!.id
+        _ = try? await QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in if k == .write { await seen.add(p) }; return Self.answer(k, p) })
+            .write([Reading(path: "/r/x-design.md", text: quizDoc, changed: [id])])
+        let prompt = await seen.all.first ?? ""
+        let changed = prompt.components(separatedBy: "<changed>").last?.components(separatedBy: "</changed>").first ?? ""
+        #expect(changed.contains("Reports are never faxed.") && !changed.contains("queue"))
+    }
+
+    @Test func freshQuestionsAreAboutTheMissedPointsAndKeepTheirNames() async throws {
+        let seen = Seen2()
+        let fresh = try await QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in if k == .write { await seen.add(p) }; return Self.answer(k, p) }).fresh([reading], points: [point("the queue")])
+        #expect(fresh.map(\.point) == ["the queue"])
+        #expect(await seen.all.count == 1)
+        #expect(await seen.all[0].contains("the queue"))
+        #expect(await seen.all[0].contains("the queue one"))    // told what was already asked
+    }
+}
+actor Seen2 { var all: [String] = []; func add(_ s: String) { all.append(s) } }
+
+@Suite struct ChangesVerdictTests {
+    @Test func aVerdictSurvivesTheSocket() throws {
+        for v in [Verdict.none, .approved, .changes("Use \"UTC\"\nnot local time")] {
+            let r = Response(id: UUID(), verdict: v)
+            #expect(try JSONDecoder().decode(Response.self, from: JSONEncoder().encode(r)) == r)
+        }
+        let old = #"{"id":"49BF9D30-3F3E-4CFA-B22C-CBB9CDB09513","verdict":"approved"}"#
+        #expect(try JSONDecoder().decode(Response.self, from: Data(old.utf8)).verdict == .approved)
+    }
+
+    @Test func claudeIsToldWhatToChange() throws {
+        let stop = try #require(hookOutput(event: "Stop", verdict: .changes("Use UTC"), documents: ["/r/x-design.md"]))
+        #expect(stop.contains("Use UTC") && stop.contains("\"block\"") && stop.contains("/r/x-design.md") && !stop.contains("approved."))
+        #expect(try #require(hookOutput(event: "PreToolUse", verdict: .changes("Use UTC"), documents: ["/r/x-design.md"])).contains("additionalContext"))
+    }
+
+    @Test func aRevisionAfterChangesAlwaysLocks() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString); defer { try? FileManager.default.removeItem(at: folder) }
+        let h = History(folder: folder)
+        h.record(path: "/r/x.md", text: "One line here.\n\nAnother line.", outcome: .changes)
+        #expect(h.review(for: "/r/x.md", text: "One line here.\n\nAnother new line.") == .changes(passages: [1]))
+        #expect(h.review(for: "/r/x.md", text: "One line here.\n\nAnother line.") == .none)
+    }
+
+    @Test func aNoteNobodyWaitsForGoesToTheClipboard() {
+        var c = Coordinator(settings: Settings()); let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let r = Request(session: "s", event: "Stop", documents: ["/r/x.md"])
+        guard case .warn(let job)? = c.handle(.request(r), at: t).first else { Issue.record("no warning"); return }
+        _ = c.handle(.tick, at: t.addingTimeInterval(11)); _ = c.handle(.disconnected(r.id), at: t.addingTimeInterval(12))
+        let actions = c.handle(.finished(job, .changes("Use UTC")), at: t.addingTimeInterval(60))
+        #expect(actions.contains { if case .copy(let s) = $0 { s.contains("Use UTC") } else { false } })
+    }
+
+    @Test func theQuizCanBeTurnedOff() throws {
+        #expect(Settings().quiz && Settings().quizModel == "opus")
+        #expect(try JSONDecoder().decode(Settings.self, from: Data(#"{"quiz": false}"#.utf8)).quiz == false)
+    }
+}

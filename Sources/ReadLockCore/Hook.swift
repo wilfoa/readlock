@@ -29,12 +29,43 @@ public struct Request: Codable, Equatable, Sendable {
     }
 }
 
-public enum Verdict: String, Codable, Sendable { case none, approved }
+/// How a review ended. `changes` carries what you want changed.
+public enum Verdict: Equatable, Sendable {
+    case none, approved, changes(String)
+
+    public var name: String {
+        switch self { case .none: "none"; case .approved: "approved"; case .changes: "changes" }
+    }
+    public init?(name: String, note: String? = nil) {
+        switch name {
+        case "none": self = .none
+        case "approved": self = .approved
+        case "changes": self = .changes(note ?? "")
+        default: return nil
+        }
+    }
+}
 
 public struct Response: Codable, Equatable, Sendable {
     public let id: UUID
     public let verdict: Verdict
     public init(id: UUID, verdict: Verdict) { self.id = id; self.verdict = verdict }
+
+    enum CodingKeys: String, CodingKey { case id, verdict, note }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        guard let v = Verdict(name: try c.decode(String.self, forKey: .verdict), note: try c.decodeIfPresent(String.self, forKey: .note)) else {
+            throw DecodingError.dataCorruptedError(forKey: .verdict, in: c, debugDescription: "unknown verdict")
+        }
+        verdict = v
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(verdict.name, forKey: .verdict)
+        if case .changes(let note) = verdict { try c.encode(note, forKey: .note) }
+    }
 }
 
 /// Background shells, such as a dev server, would otherwise keep a session from ever locking.
@@ -54,17 +85,20 @@ public func gate(_ input: HookInput, entrypoint: String?, noted: [String], ralph
 
 /// What the hook prints for Claude Code. Nothing when there's no verdict, so the turn ends or the question shows as usual.
 public func hookOutput(event: String, verdict: Verdict, documents: [String]) -> String? {
-    guard verdict == .approved else { return nil }
-    let message = approvalMessage(documents)
+    guard let message = verdictMessage(verdict, documents) else { return nil }
     let object: [String: Any] = event == "Stop"
         ? ["decision": "block", "reason": message]
         : ["hookSpecificOutput": ["hookEventName": event, "additionalContext": message]]
     return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) }
 }
 
-/// What Claude is told after an approval. Also what goes to the clipboard when Claude stopped waiting.
-public func approvalMessage(_ documents: [String]) -> String {
-    "The user reviewed \(listed(documents)) in ReadLock and approved. Take your normal next step. If it needs a decision from them, ask."
+/// What Claude is told, or nil if there's nothing to tell. Also what goes to the clipboard when Claude stopped waiting.
+public func verdictMessage(_ verdict: Verdict, _ documents: [String]) -> String? {
+    switch verdict {
+    case .none: nil
+    case .approved: "The user reviewed \(listed(documents)) in ReadLock and approved. Take your normal next step. If it needs a decision from them, ask."
+    case .changes(let note): "The user reviewed \(listed(documents)) in ReadLock and hasn't approved it yet. They wrote this about it in ReadLock:\n\n\(note)\n\nRevise the document to match, or ask them if it's unclear. Don't start building from it."
+    }
 }
 
 func listed(_ items: [String]) -> String {
