@@ -9,7 +9,7 @@ claude plugin marketplace remove readlock >/dev/null 2>&1
 launchctl bootout "gui/$(id -u)/$label" 2>/dev/null
 pkill -TERM -x ReadLockApp 2>/dev/null && sleep 1
 rm -f "$HOME/Library/LaunchAgents/$label.plist"
-rm -rf "$HOME/Applications/ReadLock.app"
+rm -rf /Applications/ReadLock.app "$HOME/Applications/ReadLock.app"        # the second is where it used to go
 echo "Removed the app and its login item."
 
 if [ -d "$data" ]; then

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "H=\"${READLOCK_HELPER:-$HOME/Applications/ReadLock.app/Contents/MacOS/readlock}\"; [ -x \"$H\" ] && exec \"$H\" hook; exit 0",
+            "command": "H=\"${READLOCK_HELPER:-/Applications/ReadLock.app/Contents/MacOS/readlock}\"; [ -x \"$H\" ] && exec \"$H\" hook; exit 0",
             "timeout": 86400
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "H=\"${READLOCK_HELPER:-$HOME/Applications/ReadLock.app/Contents/MacOS/readlock}\"; [ -x \"$H\" ] && exec \"$H\" hook; exit 0",
+            "command": "H=\"${READLOCK_HELPER:-/Applications/ReadLock.app/Contents/MacOS/readlock}\"; [ -x \"$H\" ] && exec \"$H\" hook; exit 0",
             "timeout": 86400
           }
         ]
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "H=\"${READLOCK_HELPER:-$HOME/Applications/ReadLock.app/Contents/MacOS/readlock}\"; [ -x \"$H\" ] && exec \"$H\" hook; exit 0"
+            "command": "H=\"${READLOCK_HELPER:-/Applications/ReadLock.app/Contents/MacOS/readlock}\"; [ -x \"$H\" ] && exec \"$H\" hook; exit 0"
           }
         ]
       }

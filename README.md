@@ -40,7 +40,7 @@ You need macOS 27, Swift 6.4 and Claude Code.
 scripts/install.sh
 ```
 
-This builds ReadLock, copies it to `~/Applications`, opens it at login and installs the Claude Code plugin. Claude Code sessions that are already open need a restart before ReadLock can see them. At the end it asks you to start VoiceOver once and turn off its welcome window, so VoiceOver works while ReadLock is up.
+This builds ReadLock, copies it to the Applications folder, opens it at login and installs the Claude Code plugin. Claude Code sessions that are already open need a restart before ReadLock can see them. At the end it asks you to start VoiceOver once and turn off its welcome window, so VoiceOver works while ReadLock is up.
 
 Claude doesn't take a plugin's word that you approved something. For Approve to work, add this line to `~/.claude/CLAUDE.md`:
 

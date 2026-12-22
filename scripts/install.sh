@@ -1,19 +1,21 @@
 #!/bin/sh
-# Installs ReadLock: builds a release, copies it to ~/Applications, opens it at login,
+# Installs ReadLock: builds a release, copies it to /Applications, opens it at login,
 # and adds the Claude Code plugin. Run it again to update.
 set -eu
 cd "$(dirname "$0")/.."
 label=local.readlock.ReadLock
-dest="$HOME/Applications/ReadLock.app"
+dest=/Applications/ReadLock.app
 agent="$HOME/Library/LaunchAgents/$label.plist"
+
+[ -w /Applications ] || { echo "Your account can't add apps to /Applications. Run this from an administrator account."; exit 1; }
 
 echo "Building a release..."
 app=$(scripts/build.sh release)
 
 launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
 pkill -TERM -x ReadLockApp 2>/dev/null && sleep 1 || true
-mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents"
-rm -rf "$dest"
+mkdir -p "$HOME/Library/LaunchAgents"
+rm -rf "$dest" "$HOME/Applications/ReadLock.app"        # the second is where it used to go
 cp -R "$app" "$dest"
 echo "Copied to $dest"
 
