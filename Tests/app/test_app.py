@@ -128,6 +128,7 @@ class App(unittest.TestCase):
         self.assertEqual(r.stdout, ""); self.assertLess(took, 5)
         self.assertIn("no watchdog", self.log())
         self.assertIn("didn't lock", (self.home / "notified").read_text())
+        self.assertFalse((self.home / "history.json").exists())     # never shown, so not reviewed
 
     def test_sigterm_quits_cleanly(self):
         p = self.start_app("approved", 30)

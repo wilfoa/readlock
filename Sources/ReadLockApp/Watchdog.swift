@@ -26,7 +26,8 @@ import Foundation
                 stopped()
             }
         }
-        guard (try? p.run()) != nil else { close(ends[0]); close(ends[1]); return false }
+        // The read end belongs to the FileHandle above, which closes it: closing it here too could close another thread's file.
+        guard (try? p.run()) != nil else { close(ends[1]); return false }
         var ready = pollfd(fd: output.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
         let armed = poll(&ready, 1, 3000) > 0 && String(decoding: output.fileHandleForReading.availableData, as: UTF8.self).hasPrefix("armed")
         guard armed else { p.terminate(); close(ends[1]); return false }

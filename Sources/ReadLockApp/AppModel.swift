@@ -174,11 +174,14 @@ import ReadLockCore
         }
     }
 
-    func finished(_ job: Job, _ readings: [Reading], _ verdict: Verdict) {
-        for r in readings { history.record(path: r.path, text: r.text, outcome: verdict == .approved ? .approved : .closed) }
+    /// A nil verdict means the lock never showed, so nothing counts as reviewed.
+    func finished(_ job: Job, _ readings: [Reading], _ verdict: Verdict?) {
+        if let verdict {
+            for r in readings { history.record(path: r.path, text: r.text, outcome: verdict == .approved ? .approved : .closed) }
+        }
         try? FileManager.default.removeItem(at: lockedFile)
-        log("finished \(verdict.rawValue)")
-        perform(coordinator.handle(.finished(job, verdict), at: Date()))
+        log("finished \(verdict?.rawValue ?? "without locking")")
+        perform(coordinator.handle(.finished(job, verdict ?? .none), at: Date()))
     }
 
     func pause() {

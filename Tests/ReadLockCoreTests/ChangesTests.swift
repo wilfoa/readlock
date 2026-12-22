@@ -17,6 +17,11 @@ func changedPassages(from old: String, to new: String) -> Set<Int> { changes(fro
         #expect(changedWords(from: "one two three four five", to: "one six") == 4)
     }
 
+    @Test func tablePipesAndCodeFencesArentWords() {
+        #expect(changedWords(from: "Intro.", to: "Intro.\n\n| a | b |\n|---|---|\n| c | d |") == 2)   // the body row's c and d
+        #expect(changedWords(from: "Intro.", to: "Intro.\n\n```\nx = { }\n```") == 1)
+    }
+
     @Test func movingAParagraphChangesNothing() {
         #expect(changedWords(from: "First one.\n\nSecond one.", to: "Second one.\n\nFirst one.") == 0)
     }

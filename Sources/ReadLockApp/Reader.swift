@@ -13,12 +13,15 @@ import WebKit
     private var loaded = false
     private var timer: Timer?
     private var page = ""
+    /// True while the lock is lifted for a restart: the time left waits like it does while you're away.
+    private var held = false
 
     init(settings: @escaping () -> Settings) { self.settings = settings }
 
     func make(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) -> NSView {
         let words = readings.words
         canApprove = words < settings().reviewWords
+        held = false
         countdown = Countdown(seconds: seconds.rounded(.up), start: Date(), away: Reader.away())
         loaded = false
         finish = { [weak self] verdict in
@@ -60,9 +63,15 @@ import WebKit
             .replacingOccurrences(of: "<!--DOCUMENTS-->", with: documents)
     }
 
+    /// Stops the time left while the lock is lifted for a restart, and starts it again when the lock comes back.
+    func hold(_ on: Bool) {
+        held = on
+        countdown.setAway(on || Reader.away(), at: Date())
+    }
+
     /// Each second: pause while you're away, and show the time left.
     private func update() {
-        countdown.setAway(Reader.away(), at: Date())
+        countdown.setAway(held || Reader.away(), at: Date())
         let left = Int(countdown.left(at: Date()).rounded(.up))
         web?.evaluateJavaScript("update(\(left), \(Int(countdown.total)), \(countdown.isPaused))")
     }

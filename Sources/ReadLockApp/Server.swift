@@ -58,7 +58,13 @@ final class Server: @unchecked Sendable {
         Thread.detachNewThread { [self] in
             while true {
                 let fd = accept(listener, nil, nil)
-                if fd < 0 { if errno == EINTR { continue } else { return } }
+                if fd < 0 {
+                    // Only a listener that's gone ends this. Anything else, such as running out of descriptors,
+                    // passes, or hooks would connect and wait for an answer that never comes.
+                    if errno == EBADF || errno == EINVAL { return }
+                    if errno != EINTR { usleep(100_000) }
+                    continue
+                }
                 var on: Int32 = 1
                 setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
                 Thread.detachNewThread { self.serve(fd) }

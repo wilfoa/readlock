@@ -10,6 +10,10 @@ import Testing
         #expect(passages(in: doc).map(\.id) == Array(0..<6))
     }
 
+    @Test func windowsLineEndingsGiveTheSamePassages() {
+        #expect(passages(in: doc.replacingOccurrences(of: "\n", with: "\r\n")) == passages(in: doc))
+    }
+
     @Test func countsWords() {
         #expect(passages(in: doc).map(\.words) == [2, 2, 2, 1, 2, 1])
     }

@@ -34,11 +34,11 @@ final class LockWindow: NSWindow {
         self.log = log
     }
 
-    func lock(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) {
+    func lock(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict?) -> Void) {
         guard watchdog.start(path: watchdogPath, stopped: { [weak self] in self?.watchdogStopped() }) else {
             log("no watchdog")
             Notifier.post("ReadLock couldn't start its watchdog, so it didn't lock \(fileNames(readings.map(\.path))).")
-            return done(.none)
+            return done(nil)
         }
         finish = { [weak self] verdict in
             self?.release()
@@ -201,6 +201,7 @@ final class LockWindow: NSWindow {
         // If macOS quits ReadLock on the way to a restart that's then cancelled, the marker brings the lock back on relaunch.
         if let data = try? JSONEncoder().encode(RestartMarker(boot: bootTime(), at: Date())) { try? data.write(to: restartMarker, options: .atomic) }
         disengage()
+        content.hold(true)                                  // the time left waits, so the lock comes back where it left off
         SystemLock.restart { [weak self] ok in
             guard let self, !ok, self.finish != nil else { return }
             self.log("restart refused, locking again")
@@ -220,6 +221,7 @@ final class LockWindow: NSWindow {
         restartCheck?.cancel()
         try? FileManager.default.removeItem(at: restartMarker)
         if !engaged { engage() }
+        content.hold(false)
     }
 
     // MARK: Ending

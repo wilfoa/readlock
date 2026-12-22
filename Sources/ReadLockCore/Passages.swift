@@ -13,7 +13,8 @@ public struct Passage: Codable, Equatable, Sendable {
 }
 
 public func passages(in markdown: String) -> [Passage] {
-    var walker = PassageWalker(lines: markdown.split(separator: "\n", omittingEmptySubsequences: false).map { Array($0.utf8) })
+    // Split the bytes, not the Characters: in a String "\r\n" is one Character, so a CRLF document would be one line.
+    var walker = PassageWalker(lines: markdown.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).map { Array($0) })
     walker.visit(Document(parsing: markdown))
     return walker.found
 }
@@ -24,8 +25,10 @@ public func squash(_ text: some StringProtocol) -> String {
 
 /// Words are runs of non-space text with at least one letter or digit, so table pipes and code fences don't count.
 public func wordCount(_ text: some StringProtocol) -> Int {
-    text.split(whereSeparator: \.isWhitespace).count { $0.contains { $0.isLetter || $0.isNumber } }
+    text.split(whereSeparator: \.isWhitespace).count { isWord($0) }
 }
+
+func isWord(_ token: some StringProtocol) -> Bool { token.contains { $0.isLetter || $0.isNumber } }
 
 private struct PassageWalker: MarkupWalker {
     let lines: [[UInt8]]
