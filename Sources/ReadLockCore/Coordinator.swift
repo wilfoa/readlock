@@ -9,6 +9,8 @@ public struct Job: Equatable, Sendable {
 
 public enum Event: Sendable {
     case request(Request), disconnected(UUID), callStarted, callEnded, tick, finished(Job, Verdict), paused, resumed
+    /// The lock is up and lasts this many seconds of reading.
+    case started(Job, seconds: TimeInterval)
 }
 
 public enum Action: Equatable, Sendable {
@@ -21,7 +23,7 @@ public struct Coordinator: Sendable {
     let calendar: Calendar
     var queue: [Job] = []
     var warning: (job: Job, until: Date)?
-    var locked: (job: Job, since: Date)?
+    var locked: (job: Job, since: Date, seconds: TimeInterval?)?
     var left: Set<UUID> = []
     var inCall = false
     var paused = false
@@ -38,8 +40,13 @@ public struct Coordinator: Sendable {
     public var isLocked: Bool { locked != nil }
     public var isWarning: Bool { warning != nil }
     public var waiting: Int { queue.count }
-    public func minutesLocked(at now: Date) -> Int {
-        Int((lockedToday + (locked.map { now.timeIntervalSince($0.since) } ?? 0)) / 60)
+    public func minutesLocked(at now: Date) -> Int { Int((lockedToday + upFor(now)) / 60) }
+
+    /// Time the lock that's up counts toward the day: at most its reading time, so time away from the Mac doesn't count.
+    func upFor(_ now: Date) -> TimeInterval {
+        guard let l = locked else { return 0 }
+        let up = max(0, now.timeIntervalSince(l.since))
+        return l.seconds.map { min(up, $0) } ?? up
     }
 
     public mutating func handle(_ event: Event, at now: Date) -> [Action] {
@@ -66,14 +73,17 @@ public struct Coordinator: Sendable {
         case .tick:
             if let w = warning, now >= w.until {
                 warning = nil
-                locked = (w.job, now)
+                locked = (w.job, now, nil)
                 return [.lock(w.job)]
             }
             return advance(now)
+        case .started(let job, let seconds):
+            if locked?.job.id == job.id { locked?.seconds = seconds }
+            return []
         case .finished(let finished, let verdict):
             guard let l = locked, l.job.id == finished.id else { return [] }
+            lockedToday += upFor(now)
             locked = nil
-            lockedToday += now.timeIntervalSince(l.since)
             lastUnlock = now
             return answer(l.job, verdict) + advance(now)
         case .paused:
@@ -119,7 +129,7 @@ public struct Coordinator: Sendable {
 
     /// Counts the lock that's up, so a long one uses up the day too.
     func usedUp(_ now: Date) -> Bool {
-        lockedToday + (locked.map { now.timeIntervalSince($0.since) } ?? 0) >= settings.dailyMinutes * 60
+        lockedToday + upFor(now) >= settings.dailyMinutes * 60
     }
 
     mutating func rollDay(_ now: Date) {

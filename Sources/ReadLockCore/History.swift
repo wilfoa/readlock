@@ -5,6 +5,8 @@ public enum Review: Equatable, Sendable {
     case notify(changedWords: Int)
     case full
     case changes(passages: Set<Int>)
+    /// Text was only taken out: nothing new to read.
+    case removed(words: Int)
 }
 
 /// All three count as reviewed.
@@ -42,7 +44,13 @@ public final class History {
         if last.text == text { return .none }
         let (words, edited) = changes(from: passages(in: last.text), to: passages(in: text))
         if words == 0 { return .none }
-        return words < reviewWords ? .notify(changedWords: words) : .changes(passages: edited)
+        if words < reviewWords { return .notify(changedWords: words) }
+        return edited.isEmpty ? .removed(words: words) : .changes(passages: edited)
+    }
+
+    /// Takes the new text as reviewed, keeping the last outcome. For revisions with nothing new to read.
+    public func accept(path: String, text: String) {
+        record(path: path, text: text, outcome: entries[key(path)]?.outcome ?? .closed)
     }
 
     public func record(path: String, text: String, outcome: Outcome) {

@@ -16,12 +16,14 @@ final class LockWindow: NSWindow {
 @MainActor final class ScreenLock: NSObject, Locker {
     let content: LockContent
     let watchdogPath: String
+    let restartMarker: URL
     let hang: Bool
     let log: (String) -> Void
     private var main: LockWindow?
     private var covers: [LockWindow] = []
-    private var watchdog: Process?
-    private var heartbeat: Int32 = -1
+    private let watchdog = Watchdog()
+    private var activity: NSObjectProtocol?
+    private var confirming = false
     private var timers: [Timer] = []
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
@@ -29,15 +31,16 @@ final class LockWindow: NSWindow {
     private var engaged = false
     private var restartCheck: DispatchWorkItem?
 
-    init(content: LockContent, watchdogPath: String, hang: Bool, log: @escaping (String) -> Void) {
+    init(content: LockContent, watchdogPath: String, restartMarker: URL, hang: Bool, log: @escaping (String) -> Void) {
         self.content = content
         self.watchdogPath = watchdogPath
+        self.restartMarker = restartMarker
         self.hang = hang
         self.log = log
     }
 
     func lock(_ job: Job, readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) {
-        guard startWatchdog() else {
+        guard watchdog.start(path: watchdogPath, stopped: { [weak self] in self?.watchdogStopped() }) else {
             log("no watchdog")
             Notifier.post("ReadLock couldn't start its watchdog, so it didn't lock \(readings.map(\.name).joined(separator: ", ")).")
             return done(.none)
@@ -46,6 +49,8 @@ final class LockWindow: NSWindow {
             self?.release()
             done(verdict)
         }
+        // Keep timers on time while the display sleeps, so App Nap can't starve the watchdog's heartbeat.
+        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "ReadLock is showing a document")
         let view = content.make(readings: readings, seconds: seconds) { [weak self] verdict in self?.finish?(verdict) }
         main = makeMainWindow(view)
         engage()
@@ -59,30 +64,7 @@ final class LockWindow: NSWindow {
 
     // MARK: Watchdog
 
-    private func startWatchdog() -> Bool {
-        let p = Process(), input = Pipe(), output = Pipe()
-        p.executableURL = URL(fileURLWithPath: watchdogPath)
-        p.arguments = [String(getpid())]
-        p.standardInput = input
-        p.standardOutput = output
-        p.terminationHandler = { [weak self] _ in Task { @MainActor in self?.watchdogStopped() } }
-        guard (try? p.run()) != nil else { return false }
-        var ready = pollfd(fd: output.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
-        let armed = poll(&ready, 1, 3000) > 0 && String(decoding: output.fileHandleForReading.availableData, as: UTF8.self).hasPrefix("armed")
-        guard armed else { p.terminate(); return false }
-        watchdog = p
-        heartbeat = dup(input.fileHandleForWriting.fileDescriptor)
-        // From the main thread, so a frozen app stops the beat.
-        every(1) { [weak self] in
-            guard let self, self.heartbeat >= 0 else { return }
-            var dot: UInt8 = 46
-            _ = write(self.heartbeat, &dot, 1)
-        }
-        return true
-    }
-
     private func watchdogStopped() {
-        guard watchdog != nil else { return }
         log("watchdog stopped")
         finish?(.none)
     }
@@ -144,39 +126,47 @@ final class LockWindow: NSWindow {
                 MainActor.assumeIsolated { guard let self, self.engaged else { return }; self.cover(); self.log("screens \(NSScreen.screens.count)") }
             },
             center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { guard let self, self.engaged else { return }; self.takeFocus() }
+                MainActor.assumeIsolated { guard let self, self.engaged, !self.confirming else { return }; self.takeFocus() }
             },
             center.addObserver(forName: NSWindow.didResignKeyNotification, object: main, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { guard let self, self.engaged else { return }; self.main?.makeKeyAndOrderFront(nil) }
+                MainActor.assumeIsolated { guard let self, self.engaged, !self.confirming else { return }; self.main?.makeKeyAndOrderFront(nil) }
             },
         ]
         if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] press in
-            let key = press.charactersIgnoringModifiers?.lowercased() ?? ""
-            let mods = press.modifierFlags.intersection([.command, .control, .option, .shift])
-            return MainActor.assumeIsolated { self?.handled(key, mods) ?? false } ? nil : press
+            let flags = press.modifierFlags
+            var mods: Modifiers = []
+            if flags.contains(.control) { mods.insert(.control) }
+            if flags.contains(.option) { mods.insert(.option) }
+            if flags.contains(.command) { mods.insert(.command) }
+            if flags.contains(.shift) { mods.insert(.shift) }
+            let found = shortcut(keyCode: press.keyCode, characters: press.charactersIgnoringModifiers ?? "", modifiers: mods)
+            return MainActor.assumeIsolated { self?.handled(found) ?? false } ? nil : press
         }) { monitors.append(m) }
         every(0.5) { [weak self] in
-            guard let self, self.engaged else { return }
+            guard let self, self.engaged, !self.confirming else { return }
             if !NSApp.isActive { self.takeFocus() }
             if self.main?.isKeyWindow == false { self.main?.makeKeyAndOrderFront(nil) }
         }
     }
 
     /// True for the shortcuts the lock handles itself.
-    private func handled(_ key: String, _ mods: NSEvent.ModifierFlags) -> Bool {
-        if mods == [.control, .command], key == "q" {
+    private func handled(_ found: Shortcut?) -> Bool {
+        switch found {
+        case .lockMac:
             log("lock the Mac")
             SystemLock.lockMac()
             return true
-        }
-        #if DEBUG
-        if mods == [.control, .option, .command], key == "u" {
+        case .debugUnlock:
+            #if DEBUG
             log("debug way out")
             finish?(.none)
             return true
+            #else
+            return false
+            #endif
+        case nil:
+            return false
         }
-        #endif
-        return false
     }
 
     private func takeFocus() {
@@ -208,17 +198,33 @@ final class LockWindow: NSWindow {
         alert.addButton(withTitle: "Restart")
         alert.addButton(withTitle: "Cancel")
         alert.window.level = .screenSaver + 1
-        guard alert.runModal() == .alertFirstButtonReturn else { return main?.makeKeyAndOrderFront(nil) ?? () }
+        confirming = true                                   // let the alert keep the keyboard
+        let answer = alert.runModal()
+        confirming = false
+        guard answer == .alertFirstButtonReturn else { return main?.makeKeyAndOrderFront(nil) ?? () }
         log("restart")
+        // If macOS quits ReadLock on the way to a restart that's then cancelled, the marker brings the lock back on relaunch.
+        if let data = try? JSONEncoder().encode(RestartMarker(boot: bootTime(), at: Date())) { try? data.write(to: restartMarker, options: .atomic) }
         disengage()
-        SystemLock.restart()
+        SystemLock.restart { [weak self] ok in
+            guard let self, !ok, self.finish != nil else { return }
+            self.log("restart refused, locking again")
+            Notifier.post("macOS didn't restart, so the lock is back.")
+            self.lockAgain()
+        }
         let check = DispatchWorkItem { [weak self] in
             guard let self, self.finish != nil else { return }
             self.log("still up after restart, locking again")
-            self.engage()
+            self.lockAgain()
         }
         restartCheck = check
         DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: check)
+    }
+
+    private func lockAgain() {
+        restartCheck?.cancel()
+        try? FileManager.default.removeItem(at: restartMarker)
+        if !engaged { engage() }
     }
 
     // MARK: Ending
@@ -226,11 +232,13 @@ final class LockWindow: NSWindow {
     private func release() {
         finish = nil
         restartCheck?.cancel()
+        try? FileManager.default.removeItem(at: restartMarker)
         disengage()
         timers.forEach { $0.invalidate() }
         timers = []
-        if heartbeat >= 0 { close(heartbeat); heartbeat = -1 }   // the watchdog sees the pipe close and exits
-        watchdog = nil
+        watchdog.stop()
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
         main = nil
         covers = []
     }

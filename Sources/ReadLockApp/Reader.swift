@@ -13,13 +13,14 @@ import WebKit
     private var loaded = false
     private var timer: Timer?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var page = ""
 
     init(settings: @escaping () -> Settings) { self.settings = settings }
 
     func make(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) -> NSView {
         let words = readings.reduce(0) { $0 + $1.words }
         canApprove = words < settings().reviewWords
-        countdown = Countdown(seconds: seconds.rounded(.up), start: Date())
+        countdown = Countdown(seconds: seconds.rounded(.up), start: Date(), away: Reader.away())
         loaded = false
         finish = { [weak self] verdict in
             self?.stop()
@@ -32,7 +33,8 @@ import WebKit
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.setAccessibilityLabel("ReadLock")
-        web.loadHTMLString(Reader.page(readings: readings, seconds: countdown.total, approve: canApprove), baseURL: nil)
+        page = Reader.page(readings: readings, seconds: countdown.total, approve: canApprove)
+        web.loadHTMLString(page, baseURL: nil)
         self.web = web
         let tick = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.update() } }
         RunLoop.main.add(tick, forMode: .common)
@@ -68,15 +70,33 @@ import WebKit
         web?.evaluateJavaScript("update(\(left), \(Int(countdown.total)), \(countdown.isPaused))")
     }
 
+    /// Why nobody can be reading right now: macOS is locked, or the display sleeps.
+    static func away() -> Set<String> {
+        #if DEBUG
+        if let fake = ProcessInfo.processInfo.environment["READLOCK_FAKE_AWAY"] { return [fake] }
+        #endif
+        var reasons: Set<String> = []
+        if let session = CGSessionCopyCurrentDictionary() as? [String: Any], session["CGSSessionScreenIsLocked"] as? Bool == true { reasons.insert("locked") }
+        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { reasons.insert("asleep") }
+        return reasons
+    }
+
     private func watchScreen() {
-        let pause: @Sendable (Notification) -> Void = { [weak self] _ in Task { @MainActor in self?.countdown.pause(at: Date()); self?.update() } }
-        let resume: @Sendable (Notification) -> Void = { [weak self] _ in Task { @MainActor in self?.countdown.resume(at: Date()); self?.update() } }
+        func on(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping @MainActor (inout Countdown, Date) -> Void) -> (NotificationCenter, NSObjectProtocol) {
+            (center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    change(&self.countdown, Date())
+                    self.update()
+                }
+            })
+        }
         let workspace = NSWorkspace.shared.notificationCenter, distributed = DistributedNotificationCenter.default()
         observers = [
-            (workspace, workspace.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main, using: pause)),
-            (workspace, workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main, using: resume)),
-            (distributed, distributed.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main, using: pause)),
-            (distributed, distributed.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main, using: resume)),
+            on(workspace, NSWorkspace.screensDidSleepNotification) { $0.pause("asleep", at: $1) },
+            on(workspace, NSWorkspace.screensDidWakeNotification) { $0.resume("asleep", at: $1) },
+            on(distributed, .init("com.apple.screenIsLocked")) { $0.pause("locked", at: $1) },
+            on(distributed, .init("com.apple.screenIsUnlocked")) { $0.resume("locked", at: $1) },
         ]
     }
 
@@ -99,6 +119,13 @@ import WebKit
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         decisionHandler(loaded ? .cancel : .allow)
+    }
+
+    /// WebKit's page process crashed: load the page again, or the reader would be left with a blank screen and no Close.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard finish != nil else { return }
+        loaded = false
+        webView.loadHTMLString(page, baseURL: nil)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

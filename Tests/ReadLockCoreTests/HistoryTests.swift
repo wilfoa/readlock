@@ -29,6 +29,15 @@ import Testing
         #expect(h.review(for: path, text: base + "\n\n" + document(1, size: 300, tag: "n")) == .changes(passages: [40]))
     }
 
+    @Test func aRevisionThatOnlyRemovedTextHasNothingToRead() {
+        let h = History(folder: folder)
+        h.record(path: path, text: base, outcome: .approved)
+        let shorter = document(5)                                  // 35 of the 40 passages gone: 350 words
+        #expect(h.review(for: path, text: shorter) == .removed(words: 350))
+        h.accept(path: path, text: shorter)                        // so later edits are measured from the shorter text
+        #expect(h.review(for: path, text: shorter) == .none)
+    }
+
     @Test func smallEditsAddUp() {
         let h = History(folder: folder)
         h.record(path: path, text: base, outcome: .approved)

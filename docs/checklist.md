@@ -11,8 +11,12 @@ Debug builds only: every lock ends by itself after at most 120 seconds, and at o
 | 5 | Stop the watchdog during a lock (`kill` its pid) | The lock ends at once | |
 | 6 | Record audio in QuickTime Player for a few seconds | The menu says "Waiting: microphone in use", then "Ready" | |
 | 7 | VoiceOver (Cmd-F5) while locked, after turning off its welcome window | VoiceOver starts and reads the lock | |
-| 8 | Restart Mac, with an unsaved TextEdit window open | TextEdit asks about saving. Cancel it: the lock returns within a minute | |
+| 8 | Restart Mac, with an unsaved TextEdit window open | TextEdit asks about saving. Cancel it: the lock returns about a minute after the click, even though macOS may have quit ReadLock | |
+| 8a | Restart Mac, and the confirm alert, using only the keyboard | Tab and Return answer the alert; nothing takes the keyboard from it | |
 | 9 | A lock waiting for a real call to end | It locks once the call ends | |
+| 9a | Music playing through AirPods or a headset, no call | The menu says "Ready", not "microphone in use" | |
+| 9b | Let the display sleep for a minute during a lock, then wake it | The lock is still there, and the timer didn't run while the display slept | |
+| 9c | Ctrl-Cmd-Q with the Hebrew keyboard selected | The Mac locks, as with the English keyboard | |
 | 10 | Install, then have Claude write a 100-word `test-design.md` in a scratch project | A warning, a lock of about 26 seconds, Approve, and Claude continues | |
 | 11 | A Claude session started before installing writes a spec | A notification that ReadLock didn't hear from that session | |
 | 12 | The reading screen with `--window`, on the design and on the plan | Every word is there, the keyboard works alone, VoiceOver reads the time left | |

@@ -25,6 +25,6 @@ public func reading(_ path: String, history: History) -> Reading? {
     switch history.review(for: path, text: text) {
     case .full: return Reading(path: path, text: text, changed: nil)
     case .changes(let passages): return Reading(path: path, text: text, changed: passages)
-    case .none, .notify: return nil
+    case .none, .notify, .removed: return nil
     }
 }

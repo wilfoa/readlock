@@ -18,14 +18,23 @@ import WebKit
         let start = Date()
         Task { @MainActor in
             while web.isLoading || web.url == nil, Date().timeIntervalSince(start) < 10 { try? await Task.sleep(for: .milliseconds(50)) }
-            let state = "JSON.stringify({passages: document.querySelectorAll('[data-passage]').length, update: typeof update, closeOff: document.querySelector('#close').disabled, approve: !!document.querySelector('#approve'), heading: document.querySelector('#cl').textContent})"
+            let state = "JSON.stringify({passages: document.querySelectorAll('[data-passage]').length, update: typeof update, closeOff: document.querySelector('#close').disabled, approve: !!document.querySelector('#approve'), heading: document.querySelector('#cl').textContent, paused: document.querySelector('#state').textContent})"
+            step("loaded")
             var out: [String: Any] = ["before": await json(web, state)]
+            step("read the page")
             _ = await js(web, "window.webkit.messageHandlers.readlock.postMessage({action: 'approve'}); window.webkit.messageHandlers.readlock.postMessage({action: 'close'}); 'sent'")
             try? await Task.sleep(for: .milliseconds(300))
             out["early"] = verdicts
             _ = await js(web, "location.href = 'https://example.com/'; 'sent'")
             try? await Task.sleep(for: .seconds(1))
             out["urlAfterNavigating"] = web.url?.absoluteString ?? ""
+            step("killing the page process")
+            // Kill it from outside, the way a crash would end it.
+            if let pid = (web.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value, pid > 0 { kill(pid, SIGKILL) } else { step("no page process id") }
+            try? await Task.sleep(for: .seconds(2))
+            step("after the crash")
+            out["afterCrash"] = await json(web, state)
+            step("read the page again")
             let wait = seconds + 1.5 - Date().timeIntervalSince(start)
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             out["after"] = await json(web, state)
@@ -48,6 +57,8 @@ import WebKit
         let text = await js(web, script)
         return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? text
     }
+
+    private func step(_ what: String) { FileHandle.standardError.write(Data("check-page: \(what)\n".utf8)) }
 
     private func fail(_ why: String) {
         FileHandle.standardError.write(Data("check-page: \(why)\n".utf8))

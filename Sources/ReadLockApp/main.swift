@@ -12,7 +12,11 @@ import ReadLockCore
         }
     }
 
-    func applicationWillTerminate(_ notification: Notification) { model.stop() }
+    func applicationWillTerminate(_ notification: Notification) {
+        model.stop()
+        // Quit by macOS on the way to a restart: exit with an error, so launchd starts ReadLock again if the restart is cancelled.
+        if FileManager.default.fileExists(atPath: model.restartFile.path) { exit(75) }
+    }
 }
 
 let args = CommandLine.arguments
@@ -22,6 +26,28 @@ if let i = args.firstIndex(of: "--page") {
     let readings = args[(i + 1)...].compactMap { path in (try? String(contentsOfFile: path, encoding: .utf8)).map { Reading(path: path, text: $0, changed: nil) } }
     print(Reader.page(readings: readings, seconds: readingTime(words: readings.reduce(0) { $0 + $1.words }, estimate: nil), approve: false))
     exit(0)
+}
+// --busy: what would hold a lock back right now.
+if args.contains("--busy") {
+    print(CallDetector.inUse() ?? "none")
+    exit(0)
+}
+// --check-watchdog: starts a lock's watchdog, stops it after 2 seconds, and checks the app is still alive 13 seconds later.
+if args.contains("--check-watchdog") {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    let path = ProcessInfo.processInfo.environment["READLOCK_WATCHDOG"]
+        ?? Bundle.main.executableURL!.deletingLastPathComponent().appending(path: "readlock-watchdog").path
+    let dog = Watchdog()
+    guard dog.start(path: path, stopped: { print("watchdog stopped by itself"); exit(2) }) else { print("no watchdog"); exit(1) }
+    let pid = dog.pid
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { dog.stop() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+        print(kill(pid, 0) == 0 ? "watchdog still running" : "watchdog gone")
+        print("alive")
+        exit(0)
+    }
+    app.run()
 }
 // --check-page <seconds> <file>...: see PageCheck.
 if let i = args.firstIndex(of: "--check-page"), i + 2 < args.count, let seconds = Double(args[i + 1]) {
@@ -64,7 +90,7 @@ if let i = args.firstIndex(of: "--auto"), i + 2 < args.count, let verdict = Verd
 } else if args.contains("--window") {
     locker = WindowLocker(content: content)
 } else {
-    locker = ScreenLock(content: content, watchdogPath: watchdog, hang: hang, log: { logLine($0) })
+    locker = ScreenLock(content: content, watchdogPath: watchdog, restartMarker: home.folder.appending(path: "restarting.json"), hang: hang, log: { logLine($0) })
 }
 let model = AppModel(home: home, locker: locker)
 logLine = { model.log($0) }

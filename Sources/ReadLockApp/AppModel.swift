@@ -26,10 +26,11 @@ import ReadLockCore
     }
 
     var lockedFile: URL { home.folder.appending(path: "locked.json") }
+    var restartFile: URL { home.folder.appending(path: "restarting.json") }
 
     func start() throws {
         home.makeFolder()
-        recoverSkipped()
+        recover()
         let server = Server(path: home.socket) { [weak self] event in
             Task { @MainActor in self?.handle(event) }
         }
@@ -59,13 +60,29 @@ import ReadLockCore
     }
 
     /// A lock the app didn't live to finish counts as skipped, not approved.
-    func recoverSkipped() {
+    /// The exception is a restart that was cancelled after macOS quit ReadLock: then the lock comes back.
+    func recover() {
+        let marker = (try? Data(contentsOf: restartFile)).flatMap { try? JSONDecoder().decode(RestartMarker.self, from: $0) }
+        try? FileManager.default.removeItem(at: restartFile)
         guard let data = try? Data(contentsOf: lockedFile), let readings = try? JSONDecoder().decode([Reading].self, from: data) else { return }
-        for r in readings {
-            history.record(path: r.path, text: r.text, outcome: .skipped)
-            log("skipped \(r.name)")
+        switch afterRelaunch(marker, boot: bootTime(), now: Date()) {
+        case .lockAgain(let wait):
+            log("restart cancelled, locking again in \(Int(wait)) s")
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.lockAgain(readings) }
+        case .skipped:
+            for r in readings {
+                history.record(path: r.path, text: r.text, outcome: .skipped)
+                log("skipped \(r.name)")
+            }
+            try? FileManager.default.removeItem(at: lockedFile)
         }
-        try? FileManager.default.removeItem(at: lockedFile)
+    }
+
+    /// Queues the documents as a request nobody waits for, so an approval goes to the clipboard.
+    func lockAgain(_ readings: [Reading]) {
+        let request = Request(session: "restart", event: "Restart", documents: readings.map(\.path))
+        perform(coordinator.handle(.request(request), at: Date()))
+        perform(coordinator.handle(.disconnected(request.id), at: Date()))
     }
 
     func handle(_ event: ServerEvent) {
@@ -89,6 +106,10 @@ import ReadLockCore
             case .notify(let words):
                 let name = URL(fileURLWithPath: path).lastPathComponent
                 Notifier.post("\(name) changed by \(words) words since you reviewed it. It locks again after \(settings.reviewWords).")
+            case .removed(let words):
+                let name = URL(fileURLWithPath: path).lastPathComponent
+                Notifier.post("\(name) lost \(words) words since you reviewed it, and nothing was added, so there's nothing new to read.")
+                history.accept(path: path, text: text)
             case .full, .changes: need.append(path)
             }
         }
@@ -141,6 +162,7 @@ import ReadLockCore
         let seconds = readingTime(words: readings.reduce(0) { $0 + $1.words }, estimate: nil, wordsPerMinute: settings.wordsPerMinute)
         lockedNames = names(readings.map(\.path))
         log("lock \(lockedNames) for \(Int(seconds)) s")
+        perform(coordinator.handle(.started(job, seconds: seconds), at: Date()))
         locker.lock(job, readings: readings, seconds: seconds) { [weak self] verdict in
             self?.finished(job, readings, verdict)
         }

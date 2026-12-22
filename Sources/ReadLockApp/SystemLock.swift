@@ -34,9 +34,17 @@ enum SystemLock {
         return nil
     }
 
-    /// The same restart as the Apple menu's, with save prompts from open apps.
-    @MainActor static func restart() {
-        var error: NSDictionary?
-        NSAppleScript(source: "tell application \"loginwindow\" to «event aevtrrst»")?.executeAndReturnError(&error)
+    /// Asks macOS to restart, as the Apple menu's Restart does after its dialog: apps can still ask about unsaved work.
+    /// `done` gets whether macOS took the request.
+    @MainActor static func restart(done: @escaping @MainActor (Bool) -> Void) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", "tell application \"loginwindow\" to «event aevtrest»"]   // kAERestart
+        p.terminationHandler = { ended in
+            // An error exit means macOS refused. Being killed means the restart is under way.
+            let ok = !(ended.terminationReason == .exit && ended.terminationStatus != 0)
+            Task { @MainActor in done(ok) }
+        }
+        if (try? p.run()) == nil { done(false) }
     }
 }

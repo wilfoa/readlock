@@ -59,18 +59,37 @@ import Testing
 
     @Test func pausingStopsTheClock() {
         var c = Countdown(seconds: 60, start: t0)
-        c.pause(at: at(10))
+        c.pause("locked", at: at(10))
         #expect(c.left(at: at(25)) == 50)
-        c.resume(at: at(40))
+        c.resume("locked", at: at(40))
         #expect(c.left(at: at(40)) == 50)
         #expect(c.left(at: at(50)) == 40)
     }
 
     @Test func pausingTwiceOrResumingUnpausedChangesNothing() {
         var c = Countdown(seconds: 60, start: t0)
-        c.resume(at: at(5))
-        c.pause(at: at(10)); c.pause(at: at(20))
-        c.resume(at: at(30))
+        c.resume("locked", at: at(5))
+        c.pause("locked", at: at(10)); c.pause("locked", at: at(20))
+        c.resume("locked", at: at(30))
         #expect(c.left(at: at(30)) == 50)
+    }
+
+    @Test func staysPausedWhileAnyReasonHolds() {
+        // The display wakes while macOS still asks for the password: still paused.
+        var c = Countdown(seconds: 60, start: t0)
+        c.pause("locked", at: at(10))
+        c.pause("asleep", at: at(11))
+        c.resume("asleep", at: at(20))
+        #expect(c.isPaused)
+        #expect(c.left(at: at(30)) == 50)
+        c.resume("locked", at: at(30))
+        #expect(c.left(at: at(40)) == 40)
+    }
+
+    @Test func aLockThatStartsWhileYouAreAwayStartsPaused() {
+        var c = Countdown(seconds: 60, start: t0, away: ["locked"])
+        #expect(c.left(at: at(600)) == 60)
+        c.resume("locked", at: at(600))
+        #expect(c.left(at: at(615)) == 45)
     }
 }

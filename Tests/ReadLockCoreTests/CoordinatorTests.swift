@@ -72,6 +72,25 @@ import Testing
         #expect(!warns(late))
     }
 
+    @Test mutating func aLockLeftUpOverLunchCountsItsReadingTime() throws {
+        let j = try #require(job(c.handle(.request(a), at: at(0))))
+        #expect(locks(c.handle(.tick, at: at(10))))
+        _ = c.handle(.started(j, seconds: 600), at: at(10))
+        #expect(warns(c.handle(.request(b), at: at(2 * 3600))) == false)   // queued behind the lock, not used up
+        #expect(c.waiting == 1)
+        _ = c.handle(.finished(j, .none), at: at(3 * 3600))
+        #expect(c.minutesLocked(at: at(3 * 3600)) == 10)
+    }
+
+    @Test mutating func aLockThatEndsAfterMidnightCountsOnlyItsReadingTime() throws {
+        let late = 15 * 3600 + 55 * 60.0                                     // 23:55
+        let j = try #require(job(c.handle(.request(a), at: at(late))))
+        #expect(locks(c.handle(.tick, at: at(late + 10))))
+        _ = c.handle(.started(j, seconds: 600), at: at(late + 10))
+        _ = c.handle(.finished(j, .none), at: at(24 * 3600))                // 08:00 the next day
+        #expect(c.minutesLocked(at: at(24 * 3600)) == 10)
+    }
+
     @Test mutating func theLimitStartsAgainAtMidnight() throws {
         _ = c.handle(.request(a), at: at(0))
         let first = try #require(job(c.handle(.tick, at: at(10))))

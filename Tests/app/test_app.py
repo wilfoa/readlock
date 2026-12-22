@@ -1,6 +1,6 @@
 """Starts the debug app with a stand-in lock and a temporary data folder, then runs the real helper against it.
 Build first: scripts/build.sh debug"""
-import json, os, pathlib, shutil, signal, socket, subprocess, sys, tempfile, time, unittest
+import json, os, pathlib, re, shutil, signal, socket, subprocess, sys, tempfile, time, unittest, wave
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 APP = ROOT / "build/ReadLock.app/Contents/MacOS/ReadLockApp"
@@ -134,6 +134,54 @@ class App(unittest.TestCase):
         self.assertEqual(p.wait(timeout=5), 0)
         self.assertFalse((self.home / "readlock.sock").exists())
 
+    def test_the_app_outlives_its_watchdog(self):
+        # A lock's watchdog must stop with the lock, not kill the app 10 seconds later.
+        r = subprocess.run([str(APP), "--check-watchdog"], env=self.env, capture_output=True, text=True, timeout=40)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("alive", r.stdout)
+        self.assertIn("watchdog gone", r.stdout)
+
+    def boot(self):
+        return int(re.search(r"sec = (\d+)", subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True).stdout).group(1))
+
+    def leftover_lock(self, boot, seconds_ago):
+        (self.home / "locked.json").write_text(json.dumps([{"path": str(self.doc), "text": self.doc.read_text()}]))
+        (self.home / "restarting.json").write_text(json.dumps({"boot": boot, "at": time.time() - 978307200 - seconds_ago}))
+
+    def test_a_cancelled_restart_locks_again(self):
+        self.leftover_lock(self.boot(), 59)
+        self.start_app("approved", 1)
+        self.wait_for_log("finished approved", 15)
+        self.assertIn("locking again", self.log())
+        self.assertNotIn("skipped", self.log())
+
+    def test_a_restart_that_happened_counts_as_skipped(self):
+        self.leftover_lock(self.boot() - 1000, 90)
+        self.start_app()
+        self.wait_for_log("skipped x-design.md", 5)
+        self.assertNotIn("locking again", self.log())
+
+    def test_quitting_for_a_restart_asks_launchd_to_start_it_again(self):
+        p = self.start_app("approved", 30)
+        (self.home / "restarting.json").write_text(json.dumps({"boot": self.boot(), "at": time.time() - 978307200}))
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(timeout=5), 75)
+
+    def busy(self):
+        return subprocess.run([str(APP), "--busy"], env=self.env, capture_output=True, text=True, timeout=10).stdout.strip()
+
+    def test_playing_sound_isnt_a_call(self):
+        if self.busy() != "none": self.skipTest("a microphone or camera is already in use")
+        silence = self.home / "silence.wav"
+        with wave.open(str(silence), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\0\0" * 8000 * 6)
+        player = subprocess.Popen(["afplay", str(silence)])
+        try:
+            time.sleep(1.5)
+            self.assertEqual(self.busy(), "none")
+        finally:
+            player.kill(); player.wait()
+
     def session_log(self, folder, session, doc):
         def line(kind, message): return json.dumps({"type": kind, "sessionId": session, "entrypoint": "cli", "isSidechain": False, "message": message})
         folder.mkdir(parents=True, exist_ok=True)
@@ -174,6 +222,16 @@ class App(unittest.TestCase):
         self.assertFalse(c["after"]["closeOff"])
         self.assertEqual(c["after"]["heading"], "You can go")
         self.assertEqual(c["verdicts"], ["none"])
+        # WebKit's page process crashed and came back: the page is whole again
+        self.assertEqual(c["afterCrash"]["passages"], count)
+        self.assertEqual(c["afterCrash"]["update"], "function")
+
+    def test_a_lock_that_starts_while_you_are_away_waits_for_you(self):
+        self.env["READLOCK_FAKE_AWAY"] = "locked"
+        c = self.check_page(1, self.doc)
+        self.assertEqual(c["before"]["paused"], "Paused while the screen is locked.")
+        self.assertTrue(c["after"]["closeOff"])
+        self.assertEqual(c["verdicts"], [])
 
     def test_short_documents_can_be_approved(self):
         short = self.home / "short-plan.md"
