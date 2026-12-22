@@ -75,22 +75,24 @@ import WebKit
         Task { @MainActor in
             while web.isLoading || web.url == nil { try? await Task.sleep(for: .milliseconds(50)) }
             var out: [String: Any] = [:]
-            maker.begin()
             try? await Task.sleep(for: .milliseconds(100))
-            out["writing"] = await json(web, state)
-            for m in ["{action: 'quiz'}", "{action: 'submit', picks: [0]}", "{action: 'approve'}", "{action: 'changes', note: 'x'}", "{action: 'close'}", "{action: 'next'}", "'junk'"] { await post(m) }
+            out["idle"] = await json(web, state); await picture("idle")
+            for m in ["{action: 'submit', picks: [0]}", "{action: 'approve'}", "{action: 'changes', note: 'x'}", "{action: 'close'}", "{action: 'next'}", "'junk'"] { await post(m) }
             out["early"] = verdicts
             if scenario == "write" {        // with the real claude: what it wrote, and how long it took
+                maker.start()
                 let end = Date().addingTimeInterval(170)
                 while maker.quiz.phase == .writing, Date() < end { try? await Task.sleep(for: .milliseconds(200)) }
                 maker.start(); await picture("written")
                 print(String(decoding: try! JSONEncoder().encode(maker.quiz.set), as: UTF8.self)); exit(0)
             }
             if scenario == "wait" {         // straight to the quiz, before it's written
-                await click("#quizme"); out["waiting"] = await json(web, state); await picture("waiting")
+                await click("#quizme"); try? await Task.sleep(for: .milliseconds(150)); out["waiting"] = await json(web, state); await picture("waiting")
                 await until(.asking, 20); out["arrived"] = await json(web, state); out["verdicts"] = verdicts
                 finish(out)
             }
+            await click("#quizme"); try? await Task.sleep(for: .milliseconds(150)); out["writing"] = await json(web, state)
+            await click("#quizme")          // back to the document while it's written
             await until(.ready, 20); out["ready"] = await json(web, state); await picture("ready")
             await click("#quizme"); out["asking"] = await json(web, state); await picture("asking")
             for m in ["{action: 'submit', picks: []}", "{action: 'submit', picks: [9, 9, 9]}", "{action: 'submit', picks: 'all'}", "{action: 'approve'}", "{action: 'close'}"] { await post(m) }
@@ -138,7 +140,8 @@ import WebKit
         return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? text
     }
 
-    private func step(_ what: String) { FileHandle.standardError.write(Data("check-page: \(what)\n".utf8)) }
+    private let began = Date()
+    private func step(_ what: String) { FileHandle.standardError.write(Data("check-page: \(what) [\(Int(Date().timeIntervalSince(began))) s]\n".utf8)) }
 
     private func fail(_ why: String) {
         FileHandle.standardError.write(Data("check-page: \(why)\n".utf8))

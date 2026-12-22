@@ -13,7 +13,7 @@ It's half a joke about approving documents nobody read, and fully meant for dail
 
 ### Quiz me
 
-Press **Quiz me** at any time during a lock to swap the document for questions about what it means and how it works. The Mac stays locked and the timer keeps running. Claude needs about a minute to write the questions. If you get there first, they appear as soon as they're ready.
+Press **Quiz me** at any time during a lock to swap the document for questions about what it means and how it works. The Mac stays locked and the timer keeps running. Pressing it is what has Claude write the questions, which takes a minute or a little more. They appear as soon as they're ready, and you can go on reading until then.
 
 1. Answer the whole set. You can go back to the document, and your answers are kept.
 2. If you missed any, you see the correct answers and why, then get new questions on those points.
@@ -67,15 +67,15 @@ The menu bar icon (a closed book) shows what ReadLock is doing. It can pause Rea
 | `dailyMinutes` | 60 | The most time ReadLock locks you in a day |
 | `minutesBetweenLocks` | 5 | The shortest gap between two locks |
 | `warningSeconds` | 10 | How long the notification comes before the lock |
-| `quiz` | true | Whether Claude writes a quiz for each lock |
-| `quizModel` | opus | The Claude model that writes the questions |
+| `quiz` | true | Whether locks have the Quiz me button |
+| `quizModel` | haiku | The Claude model that writes the questions. `sonnet` and `opus` cost several times more |
 | `folders` | the two above | Folders whose Markdown files count |
 | `nameEndings` | spec, plan, design, rfc, prd | Name endings that count |
 | `excludedFolders`, `excludedPrefixes` | temporary folders | Places that never count |
 
 ## Privacy
 
-To write the quiz, ReadLock sends the document to Claude through `claude -p`, on your own Claude account. This happens for every lock, whether or not you press Quiz me, and counts towards your usage: about $1 a lock at API prices. Set `quiz` to false to turn it off. If ReadLock can't read your settings file, it uses the defaults but keeps the quiz off. Nothing else leaves your Mac.
+To write the quiz, ReadLock sends the document to Claude through `claude -p`, on your own Claude account. This only happens when you press Quiz me, and counts towards your usage: about $0.10 a quiz at API prices. ReadLock's log says what each one cost. Set `quiz` to false to remove the button. If ReadLock can't read your settings file, it uses the defaults but keeps the quiz off. Nothing else leaves your Mac.
 
 ReadLock keeps what you've read in `~/Library/Application Support/ReadLock/`, which only your user can open. Its log records file names and events, never what the documents say.
 

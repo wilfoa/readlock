@@ -1,20 +1,20 @@
 import Foundation
 import ReadLockCore
 
-/// The quiz for one lock: has it written in the background, and keeps score. The page only sends picks; right and wrong are decided here.
+/// The quiz for one lock: has it written once you ask for it, and keeps score. The page only sends picks; right and wrong are decided here.
 @MainActor final class QuizMaker {
     let readings: [Reading]
     private(set) var quiz = Quiz()
     var onChange: () -> Void = {}
     private let writer: QuizWriter?
+    private let spent: Spent
     private let log: @MainActor (String) -> Void
     private var task: Task<Void, Never>?
-    /// Whether another try has been made after a failure.
-    var retried = false
 
     /// No writer means no quiz, for example when Claude Code isn't installed.
-    init(readings: [Reading], writer: QuizWriter?, log: @escaping @MainActor (String) -> Void) {
-        self.readings = readings; self.writer = writer; self.log = log
+    init(readings: [Reading], writer: QuizWriter?, spent: Spent = Spent(), log: @escaping @MainActor (String) -> Void) {
+        self.readings = readings; self.writer = writer; self.spent = spent; self.log = log
+        if writer == nil { quiz.fail() }
     }
 
     static func make(_ readings: [Reading], settings: Settings, log: @escaping @MainActor (String) -> Void) -> QuizMaker {
@@ -25,12 +25,7 @@ import ReadLockCore
         let runner = ClaudeRunner(path: path, model: settings.quizModel)
         let writer = QuizWriter(template: resource("quiz-prompt", "md"), ask: { try await runner.ask($0, $1, $2) },
                                 note: { line in Task { @MainActor in log("quiz: \(line)") } })
-        return QuizMaker(readings: readings, writer: writer, log: log)
-    }
-
-    func begin() {
-        let readings = readings
-        write { try await $0.write(readings) }
+        return QuizMaker(readings: readings, writer: writer, spent: runner.spent, log: log)
     }
 
     private func write(_ make: @escaping @Sendable (QuizWriter) async throws -> [QuizPoint]) {
@@ -41,17 +36,23 @@ import ReadLockCore
                 let points = try await make(writer)
                 guard let self, !Task.isCancelled else { return }
                 self.quiz.add(points)
-                self.log("quiz ready: \(points.count) points after \(Int(Date().timeIntervalSince(start))) s")
+                self.log("quiz ready: \(points.count) points after \(Int(Date().timeIntervalSince(start))) s, \(self.spent.text) so far")
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 self.quiz.fail()
-                self.log("no quiz: \(reason(error))")
+                self.log("no quiz: \(reason(error)), \(self.spent.text) so far")
             }
             self?.onChange()
         }
     }
 
-    func start() { quiz.start(); onChange() }
+    /// Quiz me. Nothing is written before the first press: it costs money, and most locks are only read.
+    func start() {
+        let first = quiz.phase == .idle, readings = readings
+        quiz.start()
+        if first, quiz.phase == .writing { write { try await $0.write(readings) } }
+        onChange()
+    }
 
     func submit(_ picks: [Int]) {
         guard quiz.submit(picks) else { return }

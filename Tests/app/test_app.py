@@ -231,12 +231,14 @@ class App(unittest.TestCase):
     def check_quiz(self, scenario, seconds=60):
         self.doc.write_text("# Exports\n\nWhen an export fails, the job waits for the next morning and runs again.\n")
         r = subprocess.run([str(APP), "--check-quiz", str(seconds), scenario, str(self.doc)], env=self.env, capture_output=True, text=True, timeout=50)
-        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr); self.steps = r.stderr
         return json.loads(r.stdout)
 
     def test_passing_the_quiz_ends_the_lock_early(self):
+        self.env["FAKE_CLAUDE_DELAY"] = "0.5"
         q = self.check_quiz("approve")
-        self.assertEqual((q["writing"]["button"], q["writing"]["off"]), ("Quiz me", False))
+        self.assertEqual((q["idle"]["phase"], q["idle"]["button"], q["idle"]["off"], q["idle"]["quiz"]), ("idle", "Quiz me", False, False))
+        self.assertEqual((q["writing"]["phase"], q["writing"]["quiz"], q["writing"]["button"]), ("writing", True, "Back to the document"))
         self.assertEqual((q["early"], q["early2"], q["stillAsking"]), ([], [], "asking"))    # made-up messages do nothing
         self.assertEqual((q["ready"]["button"], q["ready"]["off"], q["ready"]["quiz"]), ("Quiz me", False, False))
         self.assertIn("Question 1 of 3", q["asking"]["text"])
@@ -269,14 +271,17 @@ class App(unittest.TestCase):
         f = self.home / "claude-calls"
         return [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
 
-    def test_the_quiz_is_written_from_the_warning_on(self):
-        self.settings(warningSeconds=30); self.start_app(); self.note()
-        self.stop_in_background()
-        self.wait_for_log("quiz ready", 10)
-        self.assertNotIn("lock x-design.md", self.log())
+    def test_nothing_is_written_until_you_press_quiz_me(self):
+        self.start_app("none", 2); self.note(); self.stop()
+        self.assertEqual(self.calls(), [])
+
+    def test_pressing_quiz_me_has_a_cheap_model_write_it_and_logs_what_it_cost(self):
+        self.env["READLOCK_FAKE_QUIZ"] = "1"
+        self.start_app("none", 4); self.note(); self.stop()
         calls = self.calls()
-        self.assertEqual({c["model"] for c in calls if c["kind"] == "write"}, {"opus"})
-        self.assertTrue(all(c["cwd_empty"] for c in calls))
+        self.assertEqual({k: {c["model"] for c in calls if c["kind"] == k} for k in ("write", "read", "guess")}, {"write": {"haiku"}, "read": {"sonnet"}, "guess": {"haiku"}})
+        self.assertTrue(all(c["cwd_empty"] and c["own_system_prompt"] for c in calls))
+        self.assertRegex(self.log(), r"quiz ready: 3 points after \d+ s, \$0\.31")
         self.assertNotIn("handful of words", self.log())                                    # never the document's text
 
     def wrote(self, session, docs):
@@ -295,31 +300,18 @@ class App(unittest.TestCase):
         for d in made: d.write_text(f"# {d.stem}\n\nWhen an export fails, the job waits for the next morning and runs again.\n")
         return made
 
-    def test_many_quizzes_at_once_all_get_written(self):
-        self.env.update(READLOCK_FAKE_CALL="microphone", FAKE_CLAUDE_DELAY="0.5"); self.start_app()
-        for d in self.docs("a", "b", "c", "d"): self.ask_about(d.stem, [d])
-        end = time.monotonic() + 40
-        while self.log().count("quiz ready") < 4:
-            self.assertLess(time.monotonic(), end, self.log()); time.sleep(0.2)
-
-    def test_the_same_documents_in_another_order_get_one_quiz(self):
-        self.env["READLOCK_FAKE_CALL"] = "microphone"; self.start_app()
-        a, b = self.docs("a", "b")
-        self.ask_about("one", [a, b]); self.wait_for_log("quiz ready"); self.ask_about("two", [b, a]); time.sleep(1.5)
-        self.assertEqual(len([c for c in self.calls() if c["kind"] == "write"]), 5)
-
     def left_running(self, mode, wait):
-        """The claudes still running `wait` seconds after their lock turned out not to be needed."""
-        self.env["FAKE_CLAUDE"] = mode; self.settings(warningSeconds=2)
-        self.start_app(); self.note(); self.stop_in_background()
+        """The claudes still running `wait` seconds after the lock they were writing for ended."""
+        self.env.update(FAKE_CLAUDE=mode, READLOCK_FAKE_QUIZ="1")
+        self.start_app("none", 3); self.note(); self.stop_in_background()
         end = time.monotonic() + 10
         while len(self.calls()) < 5: self.assertLess(time.monotonic(), end); time.sleep(0.05)
-        self.doc.unlink(); self.wait_for_log("nothing left to lock"); time.sleep(wait)
+        self.wait_for_log("finished"); time.sleep(wait)
         alive = [c["pid"] for c in self.calls() if subprocess.run(["ps", "-p", str(c["pid"])], capture_output=True).returncode == 0]
         for pid in alive: os.kill(pid, signal.SIGKILL)
         return alive
 
-    def test_no_claude_keeps_running_for_a_lock_that_never_comes(self):
+    def test_no_claude_keeps_running_after_the_lock(self):
         self.assertEqual(self.left_running("slow", 1), [])
 
     def test_a_claude_that_hangs_is_stopped_too(self):
@@ -341,18 +333,18 @@ class App(unittest.TestCase):
         self.assertIn("approved", r.stdout); self.assertIn("claude wasn't found", self.log())
 
     def test_a_failing_claude_is_logged_and_the_lock_goes_on(self):
-        self.env["FAKE_CLAUDE"] = "down"
+        self.env.update(FAKE_CLAUDE="down", READLOCK_FAKE_QUIZ="1")
         self.start_app("approved", 3); self.note(); r, _ = self.stop()
-        self.assertIn("approved", r.stdout); self.assertEqual(self.log().count("no quiz: too few usable questions"), 2)     # at the warning, and once more at the lock
+        self.assertIn("approved", r.stdout); self.assertEqual(self.log().count("no quiz: too few usable questions"), 1)
 
     def test_the_quiz_can_be_turned_off(self):
-        self.settings(warningSeconds=0.5, quiz=False)
+        self.settings(warningSeconds=0.5, quiz=False); self.env["READLOCK_FAKE_QUIZ"] = "1"
         self.start_app(); self.note(); self.stop()
         self.assertEqual(self.calls(), [])
 
     def test_turning_the_quiz_off_counts_for_a_document_already_waiting(self):
-        self.settings(warningSeconds=0.5, minutesBetweenLocks=0.1); a, b = self.docs("a", "b")
-        self.start_app("none", 0.5); self.wrote("s1", [a]); self.stop(); time.sleep(1); before = len(self.calls())
+        self.settings(warningSeconds=0.5, minutesBetweenLocks=0.1); a, b = self.docs("a", "b"); self.env["READLOCK_FAKE_QUIZ"] = "1"
+        self.start_app("none", 1.5); self.wrote("s1", [a]); self.stop(); time.sleep(1); before = len(self.calls()); self.assertGreater(before, 0)
         self.ask_about("s1", [b]); time.sleep(1); self.assertNotIn("warn b-design.md", self.log())
         self.settings(warningSeconds=0.5, minutesBetweenLocks=0.1, quiz=False)
         self.wait_for_log("lock b-design.md", 15); time.sleep(0.5)

@@ -57,7 +57,10 @@ public func pointCount(words: Int) -> Int { words < 300 ? 3 : words < 1500 ? 4 :
 
 /// Every answer has to be right, so what counts is the chance of guessing the whole set: take the points that are hardest to guess.
 public func choosePoints(_ points: [QuizPoint], want: Int) -> [QuizPoint] {
-    func ease(_ p: QuizPoint) -> Double { zip(p.questions, [1, 0.5]).reduce(0) { $0 + $1.0.guess * $1.1 } }
+    func ease(_ p: QuizPoint) -> Double {       // the second question matters less, and not every point has one
+        guard let first = p.questions.first else { return .infinity }
+        return first.guess + (p.questions.dropFirst().first ?? first).guess / 2
+    }
     var chosen: [QuizPoint] = [], spare: [QuizPoint] = []
     for p in points.sorted(by: { ease($0) < ease($1) }) {
         if chosen.contains(where: { sharePassage($0, p) }) { spare.append(p) } else { chosen.append(p) }
@@ -75,8 +78,8 @@ private func sharePassage(_ a: QuizPoint, _ b: QuizPoint) -> Bool {
 
 /// Where the quiz stands. You pass once every point has been answered right. You never see a question twice.
 public struct Quiz: Sendable {
-    public enum Phase: String, Sendable { case writing, ready, asking, review, passed, unavailable }
-    public private(set) var phase = Phase.writing
+    public enum Phase: String, Sendable { case idle, writing, ready, asking, review, passed, unavailable }
+    public private(set) var phase = Phase.idle
     /// The questions being asked, one for each point still open.
     public private(set) var set: [Question] = []
     public private(set) var missed: [Miss] = []
@@ -110,10 +113,13 @@ public struct Quiz: Sendable {
     /// No questions are coming.
     public mutating func fail() {
         failed = true
-        if phase == .writing { phase = .unavailable }
+        if phase == .writing || phase == .idle { phase = .unavailable }
     }
 
-    public mutating func start() { if phase == .ready { ask() } }
+    /// You pressed Quiz me: the first time, that's when the questions get written.
+    public mutating func start() {
+        if phase == .idle { phase = .writing } else if phase == .ready { ask() }
+    }
 
     private mutating func ask() {
         set = open.compactMap(unseen)

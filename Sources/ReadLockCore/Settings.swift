@@ -11,9 +11,9 @@ public struct Settings: Codable, Equatable, Sendable {
     public var reviewWords = 300
     public var dailyMinutes = 60.0
     public var minutesBetweenLocks = 5.0
-    /// Whether Claude writes a quiz for each lock, and which model writes it.
+    /// Whether locks offer a quiz, and which model writes it.
     public var quiz = true
-    public var quizModel = "opus"
+    public var quizModel = "haiku"
 
     public init() {}
 

@@ -43,6 +43,8 @@ func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
     @Test func theHardestToGuessAreChosen() {
         let chosen = choosePoints([point("easy", guess: 0.9), point("hard", guess: 0.1), point("mid", guess: 0.4)], want: 2)
         #expect(chosen.map(\.point) == ["hard", "mid"])
+        let single = QuizPoint(point: "single", questions: [question("s", quotes: ["about s"], guess: 0.4)])
+        #expect(choosePoints([single, point("mid", guess: 0.35)], want: 1).map(\.point) == ["mid"])       // having one question doesn't make it harder
     }
 
     @Test func pointsThatRestOnTheSamePassageArentAskedTogether() {
@@ -64,8 +66,7 @@ func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
 
     @Test func writesFirstThenAsksOnlyWhenYouStart() {
         var q = Quiz()
-        #expect(q.phase == .writing)
-        q.start(); #expect(q.phase == .writing)
+        q.start(); q.start(); #expect(q.phase == .writing)
         q.add([point("a")]); #expect(q.phase == .ready)
         q.start(); #expect(q.phase == .asking); #expect(q.set.map(\.text) == ["a one"])
     }
@@ -187,15 +188,40 @@ struct WriterTests {
             if k == .guess { await seen.add(p) }
             if k == .write, p.contains("purpose") { return Self.batch([Self.raw("x", quote: "not there at all"), Self.raw("y")]) }
             return Self.answer(k, p) })
-        _ = try await w.write([reading]); #expect(await seen.all.count == 8)                   // four whole points, not the half one
-        _ = try await w.fresh([reading], points: [point("the queue")]); #expect(await seen.all.count == 8)      // fresh ones aren't ranked
+        _ = try await w.write([reading]); #expect(await seen.all.count == 18)                   // all but the one with a made-up quote
+        _ = try await w.fresh([reading], points: [point("the queue")]); #expect(await seen.all.count == 18)      // fresh ones aren't ranked
+    }
+
+    @Test func aPointIsKeptWithOneGoodQuestion() async throws {
+        let w = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in k == .write ? Self.batch([Self.raw("x \(p.hashValue)", quote: "not there at all"), Self.raw("y \(p.hashValue)")]) : Self.answer(k, p) })
+        let points = try await w.write([reading])
+        #expect(points.count == 3 && points.allSatisfy { $0.questions.count == 1 })
+    }
+
+    @Test func oneReaderChecksTheWholeQuizAndIsAskedAgainIfThatFails() async throws {
+        struct Down: Error {}
+        let seen = Seen2()
+        let w = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in
+            if k == .read { await seen.add(p); if await seen.all.count == 1 { throw Down() } }
+            return Self.answer(k, p) })
+        #expect(try await w.write([reading]).count == 3)
+        #expect(await seen.all.count == 2)
+    }
+
+    @Test func freshQuestionsAreWrittenOnceMoreIfNoneCanBeUsed() async throws {
+        let seen = Seen2()
+        let w = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in
+            if k == .write { await seen.add(p); if await seen.all.count == 1 { return Self.batch([Self.raw("x", quote: "not there at all"), Self.raw("y", quote: "nor is this")]) } }
+            return Self.answer(k, p) })
+        #expect(try await w.fresh([reading], points: [point("the queue")]).map(\.point) == ["the queue"])
+        #expect(await seen.all.count == 2)
     }
 
     @Test func unsoundQuestionsAreDropped() async throws {
         let wrongReader = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in
             k == .read ? try JSONSerialization.data(withJSONObject: ["answers": Self.rights(p).map { ["choice": ($0 + 1) % 4, "problem": ""] }]) : Self.answer(k, p) })
         await #expect(throws: (any Error).self) { try await wrongReader.write([reading]) }
-        let badQuote = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in k == .write ? Self.batch([Self.raw("x", quote: "not there at all"), Self.raw("y")]) : Self.answer(k, p) })
+        let badQuote = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in k == .write ? Self.batch([Self.raw("x", quote: "not there at all"), Self.raw("y", quote: "nor is this")]) : Self.answer(k, p) })
         await #expect(throws: (any Error).self) { try await badQuote.write([reading]) }
     }
 
@@ -274,20 +300,17 @@ actor Seen2 { var all: [String] = []; func add(_ s: String) { all.append(s) } }
         #expect(actions.contains { if case .copy(let s) = $0 { s.contains("Use UTC") } else { false } })
     }
 
-    @Test func aQuizIsPreparedWhileACallHoldsTheLockAndJobsAreKnownUntilTheyEnd() {
-        var c = Coordinator(settings: Settings()); let t = Date(timeIntervalSince1970: 1_800_000_000)
-        _ = c.handle(.callStarted, at: t)
-        guard case .prepare(let job)? = c.handle(.request(Request(session: "s", event: "Stop", documents: ["/r/x.md", "/r/y.md"])), at: t).first else { Issue.record("nothing prepared"); return }
-        #expect(c.handle(.request(Request(session: "t", event: "Stop", documents: ["/r/y.md", "/r/x.md"])), at: t) == [])     // joins it
-        #expect(c.jobs == [job.id])
-        #expect(c.handle(.callEnded, at: t).contains { if case .warn(let j) = $0 { j.id == job.id } else { false } })
-        #expect(c.jobs == [job.id])
-        _ = c.handle(.tick, at: t.addingTimeInterval(11)); #expect(c.isLocked && c.jobs == [job.id])
-        _ = c.handle(.finished(job, .none), at: t.addingTimeInterval(60)); #expect(c.jobs == [])
+    @Test func nothingIsWrittenBeforeYouAsk() {
+        var q = Quiz()
+        #expect(q.phase == .idle)
+        q.start(); #expect(q.phase == .writing)
+        q.fail(); #expect(q.phase == .unavailable)
+        var never = Quiz(); never.fail()        // no claude to ask
+        #expect(never.phase == .unavailable)
     }
 
     @Test func theQuizCanBeTurnedOff() throws {
-        #expect(Settings().quiz && Settings().quizModel == "opus")
+        #expect(Settings().quiz && Settings().quizModel == "haiku")
         #expect(try JSONDecoder().decode(Settings.self, from: Data(#"{"quiz": false}"#.utf8)).quiz == false)
     }
 }

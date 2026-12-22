@@ -55,7 +55,8 @@ function label() {
   const b = $('#quizme'), p = state.phase, begun = !!state.round;
   b.hidden = p === 'off' || p === 'unavailable';
   b.textContent = open ? 'Back to the document' : begun ? 'Back to the quiz' : 'Quiz me';
-  $('#quiznote').textContent = p === 'unavailable' ? 'No quiz this time. Read until the time is up.' : !begun ? 'Get every question right and you can go.' : '';
+  $('#quiznote').textContent = p === 'unavailable' ? 'No quiz this time. Read until the time is up.' : begun ? ''
+    : p === 'writing' ? 'Claude is writing your questions.' : 'Get every question right and you can go.' + (p === 'idle' ? ' Claude needs about a minute to write them.' : '');
 }
 function sheet(...parts) {
   const s = el('div', null, 'sheet'); s.append(...parts);
@@ -117,12 +118,12 @@ function quiz(s) {
   if (s.phase === 'asking') { picks = []; at = 0; drawQuestion(); show(was.phase !== 'off'); }
   else if (s.phase === 'review') { drawReview(); show(true); }
   else if (s.phase === 'passed') { drawPassed(); show(true); }
-  else if (s.phase === 'writing') { drawWaiting(); label(); }
+  else if (s.phase === 'writing') { drawWaiting(); was.phase === 'idle' ? show(true) : label(); }
   else if (s.phase === 'ready' && open) send('quiz');     // you were waiting for them
   else { if (open) show(false); label(); }
   if (s.phase === 'ready' && !open) $('#live').textContent = 'Your questions are ready.';
 }
 $('#quizme').addEventListener('click', () => {
-  if (state.phase === 'ready') send('quiz'); else show(!open);
+  if (state.phase === 'idle' || state.phase === 'ready') send('quiz'); else show(!open);
 });
 $('.scroll').focus();

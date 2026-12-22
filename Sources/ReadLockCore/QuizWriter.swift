@@ -34,20 +34,21 @@ public struct QuizWriter: Sendable {
     struct Odds: Decodable { let percent: [Double] }
 
     public func write(_ readings: [Reading]) async throws -> [QuizPoint] {
-        let sound = await withTaskGroup(of: [QuizPoint].self) { group in
+        let written = await withTaskGroup(of: [QuizPoint].self) { group in
+            // One point a call: asked for two, Claude writes them one after the other, and you wait twice as long.
             for kind in Self.kinds {
-                group.addTask {
-                    let name = String(kind.prefix { $0 != ":" })
-                    do {
-                        let points = try await self.batch(readings, count: 2, kinds: "- " + kind)
-                        let kept = try await self.check(points, readings, each: 2, rate: true)
-                        self.note("\(name): \(kept.count) of \(points.count) points kept")
-                        return kept
-                    } catch { self.note("\(name): \(reason(error))"); return [] }
+                for which in ["Of these, take the one that matters most.", "Of these, leave out the one that matters most, which someone else is writing about, and take the next."] {
+                    group.addTask {
+                        do { return try await self.batch(readings, count: 1, kinds: "- " + kind + "\n" + which) }
+                        catch { self.note("\(kind.prefix { $0 != ":" }): \(reason(error))"); return [] }
+                    }
                 }
             }
             return await group.reduce(into: []) { $0 += $1 }
         }
+        note("\(written.count) points written")
+        let sound = try await check(written, readings, rate: true)
+        note("\(sound.count) of \(written.count) points can be used")
         try Task.checkCancellation()
         guard sound.count >= 3 else { throw NoQuestions(why: "too few usable questions") }    // fewer could be passed by clicking around
         return choosePoints(sound, want: pointCount(words: readings.words))
@@ -55,13 +56,19 @@ public struct QuizWriter: Sendable {
 
     /// New questions on the same points, for someone who missed both of theirs.
     public func fresh(_ readings: [Reading], points: [QuizPoint]) async throws -> [QuizPoint] {
-        let names = points.map { "- " + $0.point }.joined(separator: "\n")
         let asked = points.flatMap(\.questions).map { "- " + $0.text }.joined(separator: "\n")
-        var made = try await batch(readings, count: points.count, kinds: "exactly these, in this order:\n" + names,
-                                   extra: "\n<already_asked>\nThe reader has seen these. Use different situations.\n\(asked)\n</already_asked>\n")
-        guard made.count == points.count else { throw NoQuestions(why: "wrong number of points") }
-        for i in made.indices { made[i].point = points[i].point }
-        return try await check(made, readings, each: 1, rate: false)
+        var ready: [QuizPoint] = [], left = points
+        for _ in 1...2 where !left.isEmpty {        // once more for the points whose questions can't be used
+            var made = try await batch(readings, count: left.count, kinds: "exactly these, in this order:\n" + left.map { "- " + $0.point }.joined(separator: "\n"),
+                                       extra: "\n<already_asked>\nThe reader has seen these. Use different situations.\n\(asked)\n</already_asked>\n")
+            guard made.count == left.count else { continue }
+            for i in made.indices { made[i].point = left[i].point }
+            let sound = try await check(made, readings, rate: false)
+            ready += sound
+            left = zip(left, made).filter { _, m in !sound.contains { $0.point == m.point } }.map(\.0)
+        }
+        guard !ready.isEmpty else { throw NoQuestions(why: "too few usable questions") }
+        return ready
     }
 
     // MARK: Asking Claude
@@ -74,9 +81,9 @@ public struct QuizWriter: Sendable {
         }
     }
 
-    /// Drops questions that break a rule, that a reader of the document gets wrong or finds unclear, then points left with fewer than `each`.
+    /// Drops questions that break a rule, that a reader of the document gets wrong or finds unclear, then points left with none.
     /// `rate` also has the rest guessed at, to choose between them.
-    func check(_ points: [QuizPoint], _ readings: [Reading], each: Int, rate: Bool) async throws -> [QuizPoint] {
+    func check(_ points: [QuizPoint], _ readings: [Reading], rate: Bool) async throws -> [QuizPoint] {
         let text = readings.map(\.text).joined(separator: "\n\n")
         var points = points
         for i in points.indices {
@@ -86,17 +93,15 @@ public struct QuizWriter: Sendable {
                 return !bad.isEmpty
             }
         }
-        points.removeAll { $0.questions.count < each }
         let all = points.flatMap(\.questions)
         guard !all.isEmpty else { return [] }
-        async let read = answers(all, readings)
+        async let read = answersTriedTwice(all, readings)
         let guesses = await withTaskGroup(of: (Int, Double).self) { group in
             // One that fails counts as easy to guess.
             if rate { for (i, q) in all.enumerated() { group.addTask { (i, (try? await self.guess(q, readings)) ?? 1) } } }
             return await group.reduce(into: [Double](repeating: 1, count: all.count)) { $0[$1.0] = $1.1 }
         }
         let answered = try await read
-        guard answered.count == all.count else { throw NoQuestions(why: "the checker skipped questions") }
         var n = 0
         for i in points.indices {
             points[i].questions = points[i].questions.compactMap { q in
@@ -105,7 +110,12 @@ public struct QuizWriter: Sendable {
                 var q = q; q.guess = guesses[n]; return q
             }
         }
-        return points.filter { $0.questions.count >= each }
+        return points.filter { !$0.questions.isEmpty }
+    }
+
+    /// The whole quiz depends on this one call.
+    func answersTriedTwice(_ questions: [Question], _ readings: [Reading]) async throws -> [Answers.Answer] {
+        do { return try await answers(questions, readings) } catch { try Task.checkCancellation(); return try await answers(questions, readings) }
     }
 
     func answers(_ questions: [Question], _ readings: [Reading]) async throws -> [Answers.Answer] {
@@ -116,7 +126,9 @@ public struct QuizWriter: Sendable {
             \(questions.enumerated().map { "Question \($0 + 1): \(Self.listed($1))" }.joined(separator: "\n\n"))
             \(Self.material(readings))
             """
-        return try JSONDecoder().decode(Answers.self, from: try await ask(.read, prompt, Self.answersSchema)).answers
+        let answers = try JSONDecoder().decode(Answers.self, from: try await ask(.read, prompt, Self.answersSchema)).answers
+        guard answers.count == questions.count else { throw NoQuestions(why: "the checker skipped questions") }
+        return answers
     }
 
     func guess(_ q: Question, _ readings: [Reading]) async throws -> Double {

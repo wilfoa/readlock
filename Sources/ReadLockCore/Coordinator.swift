@@ -16,8 +16,6 @@ public enum Event: Sendable {
 }
 
 public enum Action: Equatable, Sendable {
-    /// A call holds this lock back: get ready for it.
-    case prepare(Job)
     case warn(Job), cancelWarning, lock(Job), notify(String), reply(UUID, Verdict, shown: [String] = []), copy(String)
 }
 
@@ -44,8 +42,6 @@ public struct Coordinator: Sendable {
     public var isLocked: Bool { locked != nil }
     public var isWarning: Bool { warning != nil }
     public var waiting: Int { queue.count }
-    /// Every job that hasn't ended.
-    public var jobs: Set<UUID> { Set((queue + [warning?.job, locked?.job].compactMap { $0 }).map(\.id)) }
     public func minutesLocked(at now: Date) -> Int { Int((lockedToday + upFor(now)) / 60) }
 
     /// Time the lock that's up counts toward the day: at most its reading time, so time away from the Mac doesn't count.
@@ -62,9 +58,8 @@ public struct Coordinator: Sendable {
             if paused { return [.reply(r.id, .none)] }
             if join(r) { return [] }
             if usedUp(now) { return [.notify(usedUpMessage(r.documents)), .reply(r.id, .none)] }
-            let job = Job(id: UUID(), requests: [r.id], documents: r.documents)
-            queue.append(job)
-            return inCall ? [.prepare(job)] : advance(now)
+            queue.append(Job(id: UUID(), requests: [r.id], documents: r.documents))
+            return advance(now)
         case .disconnected(let id):
             left.insert(id)
             return []

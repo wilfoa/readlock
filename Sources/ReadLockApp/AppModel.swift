@@ -16,8 +16,8 @@ import ReadLockCore
     var lockedNames = ""
     var timer: Timer?
     var watcher: MissedWatcher?
-    /// The quiz for each lock still to come or up, by job.
-    var quizzes: [UUID: QuizMaker] = [:]
+    /// The quiz for the lock that's up.
+    var quiz: QuizMaker?
 
     init(home: Home, locker: Locker) {
         self.home = home
@@ -58,7 +58,7 @@ import ReadLockCore
 
     /// Hooks still waiting get no verdict, so Claude carries on.
     func stop() {
-        quizzes.values.forEach { $0.cancel() }
+        quiz?.cancel()
         for (id, c) in connections { c.reply(Response(id: id, verdict: .none)) }
         unlink(home.socket)
     }
@@ -108,23 +108,6 @@ import ReadLockCore
         documents.compactMap { reading($0, history: history, reviewWords: settings.reviewWords) }
     }
 
-    func prepareQuiz(_ job: Job) { _ = quiz(for: job, readings(job.documents)) }
-
-    /// The job's quiz. Written again if the documents changed since, and once more if it failed.
-    func quiz(for job: Job, _ readings: [Reading]) -> QuizMaker? {
-        let settings = home.settings        // read now: turning the quiz off has to work for a document that's already waiting
-        guard settings.quiz, !readings.isEmpty else { quizzes.removeValue(forKey: job.id)?.cancel(); return nil }
-        let old = quizzes[job.id]
-        let retry = old?.readings == readings && old?.quiz.phase == .unavailable && old?.retried == false
-        if let old, old.readings == readings, !retry { return old }
-        old?.cancel()
-        let made = QuizMaker.make(readings, settings: settings, log: { [weak self] in self?.log($0) })
-        made.retried = retry
-        quizzes[job.id] = made
-        made.begin()
-        return made
-    }
-
     func tick() {
         let now = Date()
         if let until = pausedUntil, now >= until { resume() }
@@ -146,12 +129,9 @@ import ReadLockCore
     func perform(_ actions: [Action]) {
         for action in actions {
             switch action {
-            case .prepare(let job):
-                prepareQuiz(job)
             case .warn(let job):
                 log("warn \(fileNames(job.documents))")
                 Notifier.post("ReadLock locks in \(Int(settings.warningSeconds)) seconds to show \(fileNames(job.documents)).")
-                prepareQuiz(job)
             case .cancelWarning:
                 log("warning cancelled")
             case .lock(let job):
@@ -164,11 +144,6 @@ import ReadLockCore
                 Notifier.copy(text)
                 Notifier.post("Claude stopped waiting, so your verdict is on the clipboard. Paste it into the session.")
             }
-        }
-        let jobs = coordinator.jobs
-        for (id, quiz) in quizzes where !jobs.contains(id) {
-            quiz.cancel()
-            quizzes[id] = nil
         }
         refreshMenu()
     }
@@ -184,13 +159,17 @@ import ReadLockCore
         lockedNames = fileNames(readings.map(\.path))
         log("lock \(lockedNames) for \(Int(seconds)) s")
         perform(coordinator.handle(.started(job, seconds: seconds), at: Date()))
-        locker.lock(readings: readings, seconds: seconds, quiz: quiz(for: job, readings)) { [weak self] verdict in
+        let settings = home.settings        // read now: turning the quiz off has to work for a document that's already waiting
+        quiz = settings.quiz ? QuizMaker.make(readings, settings: settings, log: { [weak self] in self?.log($0) }) : nil
+        locker.lock(readings: readings, seconds: seconds, quiz: quiz) { [weak self] verdict in
             self?.finished(job, readings, verdict)
         }
     }
 
     /// A nil verdict means the lock never showed, so nothing counts as reviewed.
     func finished(_ job: Job, _ readings: [Reading], _ verdict: Verdict?) {
+        quiz?.cancel()
+        quiz = nil
         if let verdict {
             for r in readings { history.record(path: r.path, text: r.text, outcome: verdict.outcome) }
         }

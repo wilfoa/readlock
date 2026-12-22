@@ -5,9 +5,8 @@ import ReadLockCore
 struct ClaudeRunner: Sendable {
     let path: String
     let model: String
+    let spent = Spent()
     static let limit: TimeInterval = 150
-    /// One quiz makes up to about 25 calls at once. More quizzes than that take turns.
-    private static let gate = Gate(25)
 
     /// Opened at login, ReadLock doesn't get the PATH your shell has, so look where Claude Code installs itself.
     static func find(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
@@ -26,14 +25,14 @@ struct ClaudeRunner: Sendable {
     func ask(_ kind: AskKind, _ prompt: String, _ schema: String) async throws -> Data {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = ["-p", "--model", kind == .write ? model : "sonnet", "--effort", "low", "--tools", "", "--strict-mcp-config",
+        p.arguments = ["-p", "--model", kind == .write ? model : kind == .read ? "sonnet" : "haiku", "--effort", "low", "--tools", "",
+                       // Claude Code's own instructions are about coding, and would be paid for in every call.
+                       "--system-prompt", "You reply only with the structured output asked for.", "--strict-mcp-config",
                        "--settings", #"{"disableAllHooks": true}"#, "--no-session-persistence", "--output-format", "json", "--json-schema", schema]
         var environment = ProcessInfo.processInfo.environment.filter { ClaudeRunner.passesOn($0.key) }
         environment["PATH"] = URL(fileURLWithPath: path).deletingLastPathComponent().path + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         p.environment = environment
-        await ClaudeRunner.gate.enter()
-        defer { Task { await ClaudeRunner.gate.leave() } }
-        let running = Running(p)
+        let running = Running(p, spent)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { done in
                 Thread.detachNewThread { done.resume(with: Result { try running.run(prompt) }) }
@@ -42,18 +41,12 @@ struct ClaudeRunner: Sendable {
     }
 }
 
-/// Lets a number of calls through at a time, in order.
-private actor Gate {
-    private var free: Int
-    private var waiting: [CheckedContinuation<Void, Never>] = []
-    init(_ free: Int) { self.free = free }
-
-    func enter() async {
-        if free > 0 { free -= 1 } else { await withCheckedContinuation { waiting.append($0) } }
-    }
-    func leave() {
-        if waiting.isEmpty { free += 1 } else { waiting.removeFirst().resume() }
-    }
+/// What a quiz's calls cost so far, at API prices, as claude reports it.
+final class Spent: @unchecked Sendable {
+    private let lock = NSLock()
+    private var dollars = 0.0
+    func add(_ more: Double) { lock.withLock { dollars += more } }
+    var text: String { String(format: "$%.2f", lock.withLock { dollars }) }
 }
 
 /// One claude process. Stopping it before it starts keeps it from starting.
@@ -61,14 +54,15 @@ private final class Running: @unchecked Sendable {
     private let process: Process
     private let lock = NSLock()
     private var stopped = false
-    init(_ process: Process) { self.process = process }
+    private let spent: Spent
+    init(_ process: Process, _ spent: Spent) { self.process = process; self.spent = spent }
 
     func stop() {
         lock.lock(); defer { lock.unlock() }
         stopped = true
         guard process.isRunning else { return }
         process.terminate()
-        // A claude that hangs doesn't act on that, and would keep its quiz and its place at the gate for good.
+        // A claude that hangs doesn't act on that, and would keep running for good.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [self] in end() }
     }
 
@@ -102,6 +96,7 @@ private final class Running: @unchecked Sendable {
         // One result, or with `verbose` on in your Claude Code settings, a list of every message with the result among them.
         let object = try? JSONSerialization.jsonObject(with: reply)
         let messages = object as? [Any] ?? [object as Any]
+        spent.add(messages.compactMap { ($0 as? [String: Any])?["total_cost_usd"] as? Double }.last ?? 0)
         guard let answer = messages.compactMap({ ($0 as? [String: Any])?["structured_output"] as? [String: Any] }).last else {
             throw NoQuestions(why: "claude gave no answer (exit \(process.terminationStatus))")
         }

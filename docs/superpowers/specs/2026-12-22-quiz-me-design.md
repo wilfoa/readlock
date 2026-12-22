@@ -29,7 +29,7 @@ When the timer ends, the lock ends as it does today, whatever state the quiz is 
 
 ## How it's built
 
-- The app runs `claude -p` with hooks and tools off, as in `spikes/quiz/quiz.py`. Writing starts with the warning, or while a document waits for a call to end. In the test it took about 1½ to 2½ minutes with checks; the first job is to get that under 90 seconds. **(call)**
+- The app runs `claude -p` with hooks and tools off, as in `spikes/quiz/quiz.py`. Writing starts when you press Quiz me, never before: Amir ruled out paying about $1 for every lock. With Haiku writing and Sonnet checking, a quiz takes about 70 seconds and costs about $0.10. (Amir, 2026-12-22)
 - The answers stay in the app. The page gets them only for questions you've already answered.
 - It uses your Claude account and sends the document to Claude, which wrote it. The README has to say so, and a setting turns the quiz off. **(call)**
 - If the questions can't be written, the lock says so, you read until the timer ends, and the log says why.
