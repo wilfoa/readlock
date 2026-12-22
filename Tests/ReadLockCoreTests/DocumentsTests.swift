@@ -29,7 +29,7 @@ import Testing
 @Suite struct ReviewableTests {
     let s = Settings()
 
-    @Test(arguments: ["/r/docs/superpowers/specs/2026-a.md", "/r/docs/forms-help-design.md", "/r/PLAN.md",
+    @Test(arguments: ["/r/docs/superpowers/specs/2026-a.md", "/r/docs/billing-design.md", "/r/PLAN.md",
                       "/r/.claude/worktrees/b/docs/a-design.md", "/r/notes/api_rfc.MD", "/r/a.prd.md"])
     func reviewable(_ path: String) { #expect(isReviewable(path, settings: s)) }
 

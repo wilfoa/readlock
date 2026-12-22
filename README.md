@@ -64,7 +64,7 @@ The menu bar icon (a closed book) shows what ReadLock is doing. It can pause Rea
 |---|---|---|
 | `wordsPerMinute` | 230 | The reading speed behind the timer |
 | `reviewWords` | 300 | How big a change has to be before it locks again. Documents shorter than this get Approve |
-| `dailyMinutes` | 60 | The most time ReadLock locks you in a day |
+| `dailyMinutes` | 60 | The most time ReadLock locks you in a day, which is also the longest a lock can be. Restarting doesn't reset the count |
 | `minutesBetweenLocks` | 5 | The shortest gap between two locks |
 | `warningSeconds` | 10 | How long the notification comes before the lock |
 | `quiz` | true | Whether locks have the Quiz me button |

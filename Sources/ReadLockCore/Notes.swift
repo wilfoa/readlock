@@ -11,6 +11,8 @@ public struct Home: Sendable {
     public var settingsFile: URL { folder.appending(path: "settings.json") }
     /// The documents of a lock that's up, so a lock the app didn't finish is known when it starts again.
     public var lockedFile: URL { folder.appending(path: "locked.json") }
+    /// How long you've been locked today, so that starting again doesn't start the day again.
+    public var countFile: URL { folder.appending(path: "today.json") }
     public var settings: Settings { Settings.load(from: settingsFile) }
     public var notes: Notes { Notes(folder: folder.appending(path: "notes")) }
     public var seen: Seen { Seen(folder: folder.appending(path: "sessions")) }

@@ -16,6 +16,7 @@ import ReadLockCore
     var lockedNames = ""
     var timer: Timer?
     var watcher: MissedWatcher?
+    var savedCount: DayCount?
     /// The quiz for the lock that's up.
     var quiz: QuizMaker?
 
@@ -32,6 +33,7 @@ import ReadLockCore
     func start() throws {
         home.makeFolder()
         recover()
+        if let data = try? Data(contentsOf: home.countFile), let count = try? JSONDecoder().decode(DayCount.self, from: data) { coordinator.restore(count, at: Date()) }
         let server = Server(path: home.socket) { [weak self] event in
             Task { @MainActor in self?.handle(event) }
         }
@@ -59,6 +61,7 @@ import ReadLockCore
     /// Hooks still waiting get no verdict, so Claude carries on.
     func stop() {
         quiz?.cancel()
+        saveCount(Date())
         for (id, c) in connections { c.reply(Response(id: id, verdict: .none)) }
         unlink(home.socket)
     }
@@ -113,6 +116,15 @@ import ReadLockCore
         if let until = pausedUntil, now >= until { resume() }
         checkCall(now)
         perform(coordinator.handle(.tick, at: now))
+        saveCount(now)
+    }
+
+    /// Every few seconds during a lock too, because that's when a Mac gets turned off.
+    func saveCount(_ now: Date) {
+        let count = coordinator.count(at: now)
+        if let saved = savedCount, saved.day == count.day, abs(count.seconds - saved.seconds) < (coordinator.isLocked ? 5 : 0.1) { return }
+        savedCount = count
+        if let data = try? JSONEncoder().encode(count) { try? data.write(to: home.countFile, options: .atomic) }
     }
 
     /// A call only matters while a lock waits to start, so the check, a few milliseconds long, runs only then,

@@ -122,7 +122,7 @@ Needs Amir for about 15 minutes. The only product code here is the passage split
   |---|---|
   | `/r/docs/superpowers/specs/2026-a.md` | yes |
   | `/r/docs/superpowers/plans/a.txt` | no |
-  | `/r/docs/forms-help-design.md`, `/r/PLAN.md` | yes |
+  | `/r/docs/billing-design.md`, `/r/PLAN.md` | yes |
   | `/r/floorplan.md` | no, the ending must be its own word |
   | `/private/tmp/x/a-plan.md`, `/r/memory/a-plan.md`, `/r/.claude/a-plan.md` | no |
   | `/r/.claude/worktrees/b/docs/a-design.md` | yes, worktrees are real projects |

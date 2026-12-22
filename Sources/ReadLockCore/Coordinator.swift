@@ -19,6 +19,12 @@ public enum Action: Equatable, Sendable {
     case warn(Job), cancelWarning, lock(Job), notify(String), reply(UUID, Verdict, shown: [String] = []), copy(String)
 }
 
+/// How long you've been locked on one day.
+public struct DayCount: Codable, Equatable, Sendable {
+    public let day: Date
+    public let seconds: TimeInterval
+}
+
 /// Decides when to warn and lock. Holds no clock of its own: every event says what time it is.
 public struct Coordinator: Sendable {
     var settings: Settings
@@ -43,6 +49,14 @@ public struct Coordinator: Sendable {
     public var isWarning: Bool { warning != nil }
     public var waiting: Int { queue.count }
     public func minutesLocked(at now: Date) -> Int { Int((lockedToday + upFor(now)) / 60) }
+
+    /// Today's count, to keep for when the app starts again.
+    public func count(at now: Date) -> DayCount { DayCount(day: calendar.startOfDay(for: now), seconds: lockedToday + upFor(now)) }
+
+    public mutating func restore(_ saved: DayCount, at now: Date) {
+        rollDay(now)
+        if saved.day == day { lockedToday = saved.seconds }
+    }
 
     /// How long you can still be locked today, which is also the longest a lock can last.
     public func secondsLeft(at now: Date) -> TimeInterval { max(0, settings.dailyMinutes * 60 - lockedToday - upFor(now)) }

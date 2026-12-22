@@ -32,6 +32,18 @@ import Testing
         #expect(c.secondsLeft(at: at(2410)) == 1200)
     }
 
+    @Test mutating func theDaysCountCarriesOverARestartButNotToTheNextDay() throws {
+        _ = c.handle(.request(a), at: at(0))
+        let first = try #require(job(c.handle(.tick, at: at(10))))
+        #expect(c.count(at: at(70)).seconds == 60)                                      // while it's up, in case the Mac is turned off
+        _ = c.handle(.finished(first, .none), at: at(10 + 1800))
+        let saved = try JSONDecoder().decode(DayCount.self, from: JSONEncoder().encode(c.count(at: at(2000))))
+        var again = CoordinatorTests().c
+        again.restore(saved, at: at(2100)); #expect(again.secondsLeft(at: at(2100)) == 1800)
+        var tomorrow = CoordinatorTests().c
+        tomorrow.restore(saved, at: at(17 * 3600)); #expect(tomorrow.secondsLeft(at: at(17 * 3600)) == 3600)
+    }
+
     @Test mutating func underAMinuteLeftIsNotWorthALock() throws {
         _ = c.handle(.request(a), at: at(0))
         let first = try #require(job(c.handle(.tick, at: at(10))))

@@ -199,6 +199,15 @@ class App(unittest.TestCase):
         self.settings(warningSeconds=0.5, dailyMinutes=2); self.start_app(); self.note(); self.stop()
         self.assertIn("lock x-design.md for 120 s", self.log())
 
+    def test_the_days_minutes_survive_quitting_and_being_cut_off(self):
+        self.settings(warningSeconds=0.5, dailyMinutes=2, minutesBetweenLocks=0); a, b, c = self.docs("a", "b", "c")
+        for d in (a, b, c): d.write_text("# Long\n\n" + "word " * 9_000 + "\n")
+        app = self.start_app("none", 3); self.wrote("s1", [a]); self.stop(); app.terminate(); app.wait(10)
+        app = self.start_app("none", 30); self.ask_about("s2", [b]); self.wait_for_log("lock b-design.md for 117 s")
+        time.sleep(7); app.kill(); app.wait()                                               # like holding the power button
+        self.start_app("none", 1); self.ask_about("s3", [c]); self.wait_for_log("lock c-design.md for 11")
+        self.assertRegex(self.log(), r"lock c-design.md for 11[0-2] s")
+
     def test_the_lock_says_when_its_shorter_than_the_reading_time(self):
         self.doc.write_text("# Long\n\n" + "word " * 23_000 + "\n")
         self.assertIn("take about 1 hour, 40 minutes at a normal reading pace. This lock is shorter: ReadLock keeps you for at most 60 minutes a day.", self.check_page(1, self.doc)["before"]["why"])
