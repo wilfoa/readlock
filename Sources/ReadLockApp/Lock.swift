@@ -16,6 +16,7 @@ final class LockWindow: NSWindow {
     let log: (String) -> Void
     private var main: LockWindow?
     private var covers: [LockWindow] = []
+    private var covered: [NSRect] = []
     private let watchdog = Watchdog()
     private var activity: NSObjectProtocol?
     private var confirming = false
@@ -96,6 +97,7 @@ final class LockWindow: NSWindow {
 
     /// The main display shows the content; every other display gets a plain cover.
     private func cover() {
+        covered = NSScreen.screens.map(\.frame)
         covers.forEach { $0.orderOut(nil) }
         covers = NSScreen.screens.dropFirst().map { screen in
             let w = coverWindow(screen.frame)
@@ -118,7 +120,12 @@ final class LockWindow: NSWindow {
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { guard let self, self.engaged else { return }; self.cover(); self.log("screens \(NSScreen.screens.count)") }
+                MainActor.assumeIsolated {
+                    // macOS also sends this for every frame of a brightness change. Only a different set of screens needs covering.
+                    guard let self, self.engaged, NSScreen.screens.map(\.frame) != self.covered else { return }
+                    self.cover()
+                    self.log("screens \(NSScreen.screens.count)")
+                }
             },
             center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { guard let self, self.engaged, !self.confirming else { return }; self.takeFocus() }

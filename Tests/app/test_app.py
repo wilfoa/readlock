@@ -130,6 +130,10 @@ class App(unittest.TestCase):
         self.assertIn("didn't lock", (self.home / "notified").read_text())
         self.assertFalse((self.home / "history.json").exists())     # never shown, so not reviewed
 
+    def test_a_bad_auto_setting_never_becomes_a_real_lock(self):
+        p = subprocess.Popen([str(APP), "--auto", "closed", "1"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); self.apps.append(p)
+        self.assertEqual(p.wait(timeout=5), 64)
+
     def test_sigterm_quits_cleanly(self):
         p = self.start_app("approved", 30)
         p.send_signal(signal.SIGTERM)

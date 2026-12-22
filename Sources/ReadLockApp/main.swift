@@ -75,7 +75,12 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let content = Reader(settings: { home.settings })
 let locker: Locker
-if let i = args.firstIndex(of: "--auto"), i + 2 < args.count, let verdict = Verdict(rawValue: args[i + 1]), let seconds = Double(args[i + 2]) {
+if let i = args.firstIndex(of: "--auto") {
+    // A mistyped test setting must never turn into a real lock.
+    guard i + 2 < args.count, let verdict = Verdict(rawValue: args[i + 1]), let seconds = Double(args[i + 2]) else {
+        FileHandle.standardError.write(Data("usage: --auto none|approved <seconds>\n".utf8))
+        exit(64)
+    }
     locker = AutoLocker(verdict: verdict, seconds: seconds)
 } else if args.contains("--window") {
     locker = WindowLocker(content: content)
