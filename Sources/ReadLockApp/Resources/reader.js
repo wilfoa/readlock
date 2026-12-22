@@ -98,7 +98,7 @@ function drawReview() {
 }
 
 function drawPassed() {
-  const t = el('textarea'); t.rows = 4; t.id = 'missing'; t.setAttribute('aria-labelledby', 'ask');
+  const t = el('textarea'); t.rows = 4; t.id = 'missing'; t.maxLength = state.longestNote; t.setAttribute('aria-labelledby', 'ask');
   const ask = el('p', 'Is anything missing, or not what you wanted? Leave this empty if it\'s fine.'); ask.id = 'ask';
   const go = button('Approve', () => t.value.trim() ? send('changes', { note: t.value }) : send('approve'), 'main');
   t.addEventListener('input', () => { go.textContent = t.value.trim() ? 'Send to Claude' : 'Approve'; });

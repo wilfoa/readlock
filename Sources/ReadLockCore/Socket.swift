@@ -1,7 +1,7 @@
 import Foundation
 
 /// One JSON line each way over a Unix socket. Returns nil if the app isn't there or goes away.
-public func askApp(_ request: Request, socketPath: String) -> Verdict? {
+public func askApp(_ request: Request, socketPath: String) -> Response? {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else { return nil }
     defer { close(fd) }
@@ -12,7 +12,7 @@ public func askApp(_ request: Request, socketPath: String) -> Verdict? {
     line.append(10)
     guard writeAll(fd, line), let reply = readLine(fd) else { return nil }
     guard let response = try? JSONDecoder().decode(Response.self, from: reply), response.id == request.id else { return nil }
-    return response.verdict
+    return response
 }
 
 /// The socket address for a path, or nil if the path is too long for one (104 bytes).

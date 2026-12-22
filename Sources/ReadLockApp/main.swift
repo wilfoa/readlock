@@ -19,6 +19,12 @@ import ReadLockCore
     }
 }
 
+/// A mistyped test setting must never turn into a real lock.
+func usage(_ text: String) -> Never {
+    FileHandle.standardError.write(Data("usage: \(text)\n".utf8))
+    exit(64)
+}
+
 let args = CommandLine.arguments
 let watchdog = ProcessInfo.processInfo.environment["READLOCK_WATCHDOG"]
     ?? Bundle.main.executableURL!.deletingLastPathComponent().appending(path: "readlock-watchdog").path
@@ -49,8 +55,9 @@ if args.contains("--check-watchdog") {
     }
     app.run()
 }
-// --check-quiz <seconds> <approve|changes|fresh> <file>...: see PageCheck.
-if let i = args.firstIndex(of: "--check-quiz"), i + 3 < args.count, let seconds = Double(args[i + 1]) {
+// --check-quiz <seconds> <approve|changes|fresh|wait|write> <file>...: see PageCheck.
+if let i = args.firstIndex(of: "--check-quiz") {
+    guard i + 3 < args.count, let seconds = Double(args[i + 1]) else { usage("--check-quiz <seconds> <approve|changes|fresh|wait|write> <file>...") }
     signal(SIGPIPE, SIG_IGN)
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
@@ -59,7 +66,8 @@ if let i = args.firstIndex(of: "--check-quiz"), i + 3 < args.count, let seconds 
     app.run()
 }
 // --check-page <seconds> <file>...: see PageCheck.
-if let i = args.firstIndex(of: "--check-page"), i + 2 < args.count, let seconds = Double(args[i + 1]) {
+if let i = args.firstIndex(of: "--check-page") {
+    guard i + 2 < args.count, let seconds = Double(args[i + 1]) else { usage("--check-page <seconds> <file>...") }
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
     let check = PageCheck()
@@ -82,13 +90,12 @@ terminate.setEventHandler { NSApp.terminate(nil) }
 terminate.resume()
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
+app.mainMenu = editingMenu()
 let content = Reader(settings: { home.settings })
 let locker: Locker
 if let i = args.firstIndex(of: "--auto") {
-    // A mistyped test setting must never turn into a real lock.
     guard i + 2 < args.count, let verdict = Verdict(name: args[i + 1], note: i + 3 < args.count ? args[i + 3] : nil), let seconds = Double(args[i + 2]) else {
-        FileHandle.standardError.write(Data("usage: --auto none|approved|changes <seconds> [note]\n".utf8))
-        exit(64)
+        usage("--auto none|approved|changes <seconds> [note]")
     }
     locker = AutoLocker(verdict: verdict, seconds: seconds)
 } else if args.contains("--window") {

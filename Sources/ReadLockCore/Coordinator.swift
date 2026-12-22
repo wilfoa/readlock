@@ -8,7 +8,9 @@ public struct Job: Equatable, Sendable {
 }
 
 public enum Event: Sendable {
-    case request(Request), disconnected(UUID), callStarted, callEnded, tick, finished(Job, Verdict), paused, resumed
+    case request(Request), disconnected(UUID), callStarted, callEnded, tick, paused, resumed
+    /// `shown` is what the lock showed, which can be less than the job asked for.
+    case finished(Job, Verdict, shown: [String] = [])
     /// The lock is up and lasts this many seconds of reading.
     case started(Job, seconds: TimeInterval)
 }
@@ -16,7 +18,7 @@ public enum Event: Sendable {
 public enum Action: Equatable, Sendable {
     /// A call holds this lock back: get ready for it.
     case prepare(Job)
-    case warn(Job), cancelWarning, lock(Job), notify(String), reply(UUID, Verdict), copy(String)
+    case warn(Job), cancelWarning, lock(Job), notify(String), reply(UUID, Verdict, shown: [String] = []), copy(String)
 }
 
 /// Decides when to warn and lock. Holds no clock of its own: every event says what time it is.
@@ -82,12 +84,12 @@ public struct Coordinator: Sendable {
         case .started(let job, let seconds):
             if locked?.job.id == job.id { locked?.seconds = seconds }
             return []
-        case .finished(let finished, let verdict):
+        case .finished(let finished, let verdict, let shown):
             guard let l = locked, l.job.id == finished.id else { return [] }
             lockedToday += upFor(now)
             locked = nil
             lastUnlock = now
-            return answer(l.job, verdict) + advance(now)
+            return answer(l.job, verdict, shown: shown) + advance(now)
         case .paused:
             paused = true
             let actions = withdrawWarning() + queue.flatMap { answer($0, .none) }
@@ -129,10 +131,10 @@ public struct Coordinator: Sendable {
     }
 
     /// Requests still waiting get the verdict. If none is left to hear it, it goes to the clipboard.
-    func answer(_ job: Job, _ verdict: Verdict) -> [Action] {
+    func answer(_ job: Job, _ verdict: Verdict, shown: [String] = []) -> [Action] {
         let waiting = job.requests.filter { !left.contains($0) }
-        if waiting.isEmpty { return verdictMessage(verdict, job.documents).map { [.copy($0)] } ?? [] }
-        return waiting.map { .reply($0, verdict) }
+        if waiting.isEmpty { return verdictMessage(verdict, shown.isEmpty ? job.documents : shown).map { [.copy($0)] } ?? [] }
+        return waiting.map { .reply($0, verdict, shown: shown) }
     }
 
     /// Counts the lock that's up, so a long one uses up the day too.

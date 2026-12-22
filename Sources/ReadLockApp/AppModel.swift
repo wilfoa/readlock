@@ -125,11 +125,12 @@ import ReadLockCore
         documents.compactMap { reading($0, history: history, reviewWords: settings.reviewWords) }
     }
 
-    func prepareQuiz(_ job: Job) { if settings.quiz { _ = quiz(for: job, readings(job.documents)) } }
+    func prepareQuiz(_ job: Job) { _ = quiz(for: job, readings(job.documents)) }
 
     /// The job's quiz. Written again if the documents changed since, and once more if it failed.
     func quiz(for job: Job, _ readings: [Reading]) -> QuizMaker? {
-        guard settings.quiz, !readings.isEmpty else { return nil }
+        let settings = home.settings        // read now: turning the quiz off has to work for a document that's already waiting
+        guard settings.quiz, !readings.isEmpty else { quizzes.removeValue(forKey: job.id)?.cancel(); return nil }
         let old = quizzes[job.id]
         let retry = old?.readings == readings && old?.quiz.phase == .unavailable && old?.retried == false
         if let old, old.readings == readings, !retry { return old }
@@ -174,8 +175,8 @@ import ReadLockCore
                 startLock(job)
             case .notify(let message):
                 Notifier.post(message)
-            case .reply(let id, let verdict):
-                connections.removeValue(forKey: id)?.reply(Response(id: id, verdict: verdict))
+            case .reply(let id, let verdict, let shown):
+                connections.removeValue(forKey: id)?.reply(Response(id: id, verdict: verdict, documents: shown.isEmpty ? nil : shown))
             case .copy(let text):
                 Notifier.copy(text)
                 Notifier.post("Claude stopped waiting, so your verdict is on the clipboard. Paste it into the session.")
@@ -212,7 +213,7 @@ import ReadLockCore
         }
         try? FileManager.default.removeItem(at: lockedFile)
         log("finished \(verdict?.name ?? "without locking")")
-        perform(coordinator.handle(.finished(job, verdict ?? .none), at: Date()))
+        perform(coordinator.handle(.finished(job, verdict ?? .none, shown: readings.map(\.path)), at: Date()))
     }
 
     func pause() {

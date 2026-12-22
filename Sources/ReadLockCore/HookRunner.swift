@@ -47,13 +47,14 @@ func ask(_ input: HookInput, home: Home, environment: [String: String], now: Dat
     guard gate(input, entrypoint: environment["CLAUDE_CODE_ENTRYPOINT"], noted: present, ralphSession: ralph) else { return nil }
     let documents = present
     let request = Request(session: input.session_id, event: input.hook_event_name, documents: documents)
-    guard let verdict = askApp(request, socketPath: home.socket) else {
+    guard let answer = askApp(request, socketPath: home.socket) else {
         warn("ReadLock isn't running, so \(fileNames(documents)) wasn't locked.", home: home, environment: environment, now: now)
         return nil
     }
     // Read again: a lock can take minutes, and anything noted meanwhile stays.
     notes.set(session: input.session_id, paths: notes.paths(session: input.session_id).filter { !documents.contains($0) })
-    return hookOutput(event: input.hook_event_name, verdict: verdict, documents: documents)
+    // Some of them may not have been shown, such as one that changed only a little: the verdict isn't about those.
+    return hookOutput(event: input.hook_event_name, verdict: answer.verdict, documents: answer.documents ?? documents)
 }
 
 /// A notification at most once an hour.

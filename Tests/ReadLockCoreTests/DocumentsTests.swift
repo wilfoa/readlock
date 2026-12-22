@@ -17,8 +17,12 @@ import Testing
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         #expect(Settings.load(from: folder.appending(path: "settings.json")) == Settings())
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? Data("{oops".utf8).write(to: folder.appending(path: "settings.json"))
-        #expect(Settings.load(from: folder.appending(path: "settings.json")) == Settings())
+        // With one exception: you may have turned the quiz off in there, and it sends documents to Claude.
+        var broken = Settings(); broken.quiz = false
+        for text in ["{oops", #"{"quiz": false, "dailyMinutes": "90"}"#] {
+            try? Data(text.utf8).write(to: folder.appending(path: "settings.json"))
+            #expect(Settings.load(from: folder.appending(path: "settings.json")) == broken)
+        }
     }
 }
 

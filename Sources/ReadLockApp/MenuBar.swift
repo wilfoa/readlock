@@ -37,3 +37,18 @@ import AppKit
     @objc func settingsClicked() { onSettings() }
     @objc func quitClicked() { onQuit() }
 }
+
+/// Cmd-V, Cmd-C and the like only work if a menu has them, even in an app that never shows one. The note to Claude needs them.
+/// Not titled "Edit", because macOS adds dictation and emoji to a menu with that name.
+@MainActor func editingMenu() -> NSMenu {
+    let editing = NSMenu(title: "Editing")
+    editing.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+    editing.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+    editing.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    editing.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    editing.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    editing.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    let bar = NSMenu()
+    bar.addItem(withTitle: "Editing", action: nil, keyEquivalent: "").submenu = editing
+    return bar
+}

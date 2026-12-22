@@ -76,7 +76,7 @@ The menu bar icon (a closed book) shows what ReadLock is doing. It can pause Rea
 
 ## Privacy
 
-To write the quiz, ReadLock sends the document to Claude through `claude -p`, on your own Claude account. This happens for every lock, whether or not you press Quiz me, and counts towards your usage: about $1 a lock at API prices. Set `quiz` to false to turn it off. Nothing else leaves your Mac.
+To write the quiz, ReadLock sends the document to Claude through `claude -p`, on your own Claude account. This happens for every lock, whether or not you press Quiz me, and counts towards your usage: about $1 a lock at API prices. Set `quiz` to false to turn it off. If ReadLock can't read your settings file, it uses the defaults but keeps the quiz off. Nothing else leaves your Mac.
 
 ReadLock keeps what you've read in `~/Library/Application Support/ReadLock/`, which only your user can open. Its log records file names and events, never what the documents say.
 

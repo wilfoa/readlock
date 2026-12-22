@@ -102,6 +102,16 @@ func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
         q.next(); #expect(q.phase == .asking); #expect(q.set.map(\.text) == ["a three"])
     }
 
+    @Test func pointsWithTheSameNameEachGetTheirOwnFreshQuestions() {
+        func named(_ text: String) -> QuizPoint { QuizPoint(point: "same", questions: [question("\(text) one"), question("\(text) two")]) }
+        var q = Quiz(); q.add([named("a"), named("b")])
+        q.start(); q.submit([0, 0]); q.next(); q.submit([0, 0]); q.next()
+        #expect(q.needsFresh.count == 2)
+        q.add([QuizPoint(point: "same", questions: [question("c")]), QuizPoint(point: "same", questions: [question("d")])])
+        #expect(q.phase == .ready)
+        q.start(); #expect(q.set.map(\.text) == ["c", "d"])
+    }
+
     @Test func aPointWithNothingNewToAskEndsTheQuiz() {
         var q = ready("a"); q.start(); q.submit([0]); q.next(); q.submit([0]); q.next()
         q.add([]); #expect(q.phase == .unavailable)
@@ -218,6 +228,23 @@ actor Seen2 { var all: [String] = []; func add(_ s: String) { all.append(s) } }
         }
         let old = #"{"id":"49BF9D30-3F3E-4CFA-B22C-CBB9CDB09513","verdict":"approved"}"#
         #expect(try JSONDecoder().decode(Response.self, from: Data(old.utf8)).verdict == .approved)
+    }
+
+    @Test func aVerdictNamesOnlyWhatTheLockShowed() throws {
+        let r = Response(id: UUID(), verdict: .approved, documents: ["/r/y.md"])
+        #expect(try JSONDecoder().decode(Response.self, from: JSONEncoder().encode(r)) == r)
+        var c = Coordinator(settings: Settings()); let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let request = Request(session: "s", event: "Stop", documents: ["/r/x.md", "/r/y.md"])
+        guard case .warn(let job)? = c.handle(.request(request), at: t).first else { Issue.record("no warning"); return }
+        _ = c.handle(.tick, at: t.addingTimeInterval(11))
+        var alone = c; _ = alone.handle(.disconnected(request.id), at: t.addingTimeInterval(12))
+        #expect(c.handle(.finished(job, .approved, shown: ["/r/y.md"]), at: t.addingTimeInterval(60)) == [.reply(request.id, .approved, shown: ["/r/y.md"])])
+        #expect(alone.handle(.finished(job, .approved, shown: ["/r/y.md"]), at: t.addingTimeInterval(60)) == [.copy(verdictMessage(.approved, ["/r/y.md"])!)])
+    }
+
+    @Test func theLongestNoteFitsInWhatClaudeCodePassesOn() throws {
+        let documents = (1...10).map { "/Users/someone/Development/a-project/docs/superpowers/specs/2026-12-22-part-\($0)-design.md" }
+        #expect(try #require(verdictMessage(.changes(String(repeating: "x", count: longestNote)), documents)).count <= 10_000)
     }
 
     @Test func claudeIsToldWhatToChange() throws {

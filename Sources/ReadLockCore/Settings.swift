@@ -35,8 +35,16 @@ public struct Settings: Codable, Equatable, Sendable {
         try read(.quizModel, &quizModel)
     }
 
-    /// Defaults when the file is missing or can't be read.
+    /// Defaults when the file is missing or can't be read. In the second case the quiz stays off: you may have turned it off in there.
     public static func load(from file: URL) -> Settings {
-        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
+        guard let data = try? Data(contentsOf: file) else {
+            var settings = Settings()
+            settings.quiz = !FileManager.default.fileExists(atPath: file.path)
+            return settings
+        }
+        if let settings = try? JSONDecoder().decode(Settings.self, from: data) { return settings }
+        var settings = Settings()
+        settings.quiz = false
+        return settings
     }
 }

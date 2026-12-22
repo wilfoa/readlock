@@ -17,12 +17,18 @@ struct ClaudeRunner: Sendable {
         return folders.map { $0 + "/claude" }.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
+    /// A Claude Code session marks what it starts, and claude would take itself for part of that session. How you sign in stays.
+    static func passesOn(_ name: String) -> Bool {
+        if name == "CLAUDE_CODE_OAUTH_TOKEN" || name.hasPrefix("CLAUDE_CODE_USE_") || (name.hasPrefix("CLAUDE_CODE_SKIP_") && name.hasSuffix("_AUTH")) { return true }
+        return name != "CLAUDECODE" && !name.hasPrefix("CLAUDE_CODE_")
+    }
+
     func ask(_ kind: AskKind, _ prompt: String, _ schema: String) async throws -> Data {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = ["-p", "--model", kind == .write ? model : "sonnet", "--effort", "low", "--tools", "", "--strict-mcp-config",
                        "--settings", #"{"disableAllHooks": true}"#, "--no-session-persistence", "--output-format", "json", "--json-schema", schema]
-        var environment = ProcessInfo.processInfo.environment.filter { $0.key != "CLAUDECODE" && !$0.key.hasPrefix("CLAUDE_CODE_") }
+        var environment = ProcessInfo.processInfo.environment.filter { ClaudeRunner.passesOn($0.key) }
         environment["PATH"] = URL(fileURLWithPath: path).deletingLastPathComponent().path + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         p.environment = environment
         await ClaudeRunner.gate.enter()
@@ -60,7 +66,15 @@ private final class Running: @unchecked Sendable {
     func stop() {
         lock.lock(); defer { lock.unlock() }
         stopped = true
-        if process.isRunning { process.terminate() }
+        guard process.isRunning else { return }
+        process.terminate()
+        // A claude that hangs doesn't act on that, and would keep its quiz and its place at the gate for good.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [self] in end() }
+    }
+
+    private func end() {
+        lock.lock(); defer { lock.unlock() }
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
     }
 
     func run(_ prompt: String) throws -> Data {
@@ -85,7 +99,10 @@ private final class Running: @unchecked Sendable {
         process.waitUntilExit()
         lock.lock(); let was = stopped; lock.unlock()
         if was { throw NoQuestions(why: "stopped, or took longer than \(Int(ClaudeRunner.limit)) s") }
-        guard let object = try? JSONSerialization.jsonObject(with: reply) as? [String: Any], let answer = object["structured_output"] as? [String: Any] else {
+        // One result, or with `verbose` on in your Claude Code settings, a list of every message with the result among them.
+        let object = try? JSONSerialization.jsonObject(with: reply)
+        let messages = object as? [Any] ?? [object as Any]
+        guard let answer = messages.compactMap({ ($0 as? [String: Any])?["structured_output"] as? [String: Any] }).last else {
             throw NoQuestions(why: "claude gave no answer (exit \(process.terminationStatus))")
         }
         return try JSONSerialization.data(withJSONObject: answer)

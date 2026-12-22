@@ -109,6 +109,7 @@ import WebKit
             if scenario == "changes" {
                 _ = await js(web, "const t = document.querySelector('#missing'); t.value = ' Use UTC '; t.dispatchEvent(new Event('input')); 'typed'")
                 out["button"] = await js(web, "document.querySelector('#quiz button.main').textContent")
+                out["longest"] = await js(web, "String(document.querySelector('#missing').maxLength)")
             }
             await click("#quiz button.main"); try? await Task.sleep(for: .milliseconds(200))
             out["verdicts"] = verdicts

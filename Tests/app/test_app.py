@@ -134,6 +134,10 @@ class App(unittest.TestCase):
         p = subprocess.Popen([str(APP), "--auto", "closed", "1"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); self.apps.append(p)
         self.assertEqual(p.wait(timeout=5), 64)
 
+    def test_a_bad_check_never_becomes_a_real_lock(self):
+        for args in (["--check-quiz", "60", "approve"], ["--check-quiz", "soon", "approve", str(self.doc)], ["--check-page", "1"], ["--check-page", "soon", str(self.doc)]):
+            self.assertEqual(subprocess.run([str(APP), *args], env=self.env, capture_output=True, timeout=5).returncode, 64, args)
+
     def test_sigterm_quits_cleanly(self):
         p = self.start_app("approved", 30)
         p.send_signal(signal.SIGTERM)
@@ -281,7 +285,7 @@ class App(unittest.TestCase):
 
     def test_a_note_after_the_quiz_goes_to_claude(self):
         q = self.check_quiz("changes")
-        self.assertEqual((q["button"], q["verdicts"]), ("Send to Claude", ["changes: Use UTC"]))
+        self.assertEqual((q["button"], q["verdicts"], q["longest"]), ("Send to Claude", ["changes: Use UTC"], "8000"))
 
     def test_missing_a_point_twice_gets_fresh_questions(self):
         q = self.check_quiz("fresh")
@@ -302,10 +306,13 @@ class App(unittest.TestCase):
         self.assertTrue(all(c["cwd_empty"] for c in calls))
         self.assertNotIn("handful of words", self.log())                                    # never the document's text
 
-    def ask_about(self, session, docs):
-        """A session that wrote these documents and stopped."""
+    def wrote(self, session, docs):
         for d in docs:
             subprocess.run([str(HELPER), "hook"], input=self.event("PostToolUse", session_id=session, tool_name="Write", tool_input={"file_path": str(d)}), env=self.env, text=True, check=True)
+
+    def ask_about(self, session, docs):
+        """A session that wrote these documents and stopped."""
+        self.wrote(session, docs)
         p = subprocess.Popen([str(HELPER), "hook"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=self.env)
         p.stdin.write(self.event("Stop", session_id=session)); p.stdin.close()
         self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait(), p.stdout.close()))
@@ -328,14 +335,32 @@ class App(unittest.TestCase):
         self.ask_about("one", [a, b]); self.wait_for_log("quiz ready"); self.ask_about("two", [b, a]); time.sleep(1.5)
         self.assertEqual(len([c for c in self.calls() if c["kind"] == "write"]), 5)
 
-    def test_no_claude_keeps_running_for_a_lock_that_never_comes(self):
-        self.env["FAKE_CLAUDE"] = "slow"; self.settings(warningSeconds=2)
+    def left_running(self, mode, wait):
+        """The claudes still running `wait` seconds after their lock turned out not to be needed."""
+        self.env["FAKE_CLAUDE"] = mode; self.settings(warningSeconds=2)
         self.start_app(); self.note(); self.stop_in_background()
         end = time.monotonic() + 10
         while len(self.calls()) < 5: self.assertLess(time.monotonic(), end); time.sleep(0.05)
-        self.doc.unlink(); self.wait_for_log("nothing left to lock"); time.sleep(1)
+        self.doc.unlink(); self.wait_for_log("nothing left to lock"); time.sleep(wait)
         alive = [c["pid"] for c in self.calls() if subprocess.run(["ps", "-p", str(c["pid"])], capture_output=True).returncode == 0]
-        self.assertEqual(alive, [])
+        for pid in alive: os.kill(pid, signal.SIGKILL)
+        return alive
+
+    def test_no_claude_keeps_running_for_a_lock_that_never_comes(self):
+        self.assertEqual(self.left_running("slow", 1), [])
+
+    def test_a_claude_that_hangs_is_stopped_too(self):
+        self.assertEqual(self.left_running("stuck", 7), [])
+
+    def test_the_quiz_works_with_verbose_on_in_claude_codes_settings(self):
+        self.env["FAKE_CLAUDE"] = "verbose"
+        self.assertEqual(self.check_quiz("approve")["verdicts"], ["approved"])
+
+    def test_claude_gets_how_you_sign_in_but_not_the_session_readlock_was_started_from(self):
+        for name in [k for k in self.env if k.startswith("CLAUDE_CODE_")]: del self.env[name]
+        self.env.update(CLAUDE_CODE_ENTRYPOINT="cli", CLAUDE_CODE_OAUTH_TOKEN="made-up", CLAUDE_CODE_USE_BEDROCK="1")
+        self.check_quiz("wait")
+        self.assertEqual({tuple(c["claude_code"]) for c in self.calls()}, {("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK")})
 
     def test_no_claude_or_no_quiz_still_locks(self):
         self.env["READLOCK_CLAUDE"] = "/nonexistent/claude"
@@ -351,6 +376,21 @@ class App(unittest.TestCase):
         self.settings(warningSeconds=0.5, quiz=False)
         self.start_app(); self.note(); self.stop()
         self.assertEqual(self.calls(), [])
+
+    def test_turning_the_quiz_off_counts_for_a_document_already_waiting(self):
+        self.settings(warningSeconds=0.5, minutesBetweenLocks=0.1); a, b = self.docs("a", "b")
+        self.start_app("none", 0.5); self.wrote("s1", [a]); self.stop(); time.sleep(1); before = len(self.calls())
+        self.ask_about("s1", [b]); time.sleep(1); self.assertNotIn("warn b-design.md", self.log())
+        self.settings(warningSeconds=0.5, minutesBetweenLocks=0.1, quiz=False)
+        self.wait_for_log("lock b-design.md", 15); time.sleep(0.5)
+        self.assertEqual(len(self.calls()), before)
+
+    def test_a_verdict_is_only_about_what_was_shown(self):
+        self.settings(warningSeconds=0.5, minutesBetweenLocks=0); a, b = self.docs("a", "b")
+        app = self.start_app("none", 0.5); self.wrote("s1", [a]); self.stop(); app.kill(); app.wait()
+        a.write_text(a.read_text() + "\nA small change, so only a notification.\n")
+        self.start_app(args=["--auto", "changes", "0.5", "Use UTC"]); self.wrote("s1", [a, b]); r, _ = self.stop()
+        self.assertIn("b-design.md", r.stdout); self.assertNotIn("a-design.md", r.stdout)       # you haven't said it isn't approved
 
     def test_changes_reach_claude(self):
         self.start_app(args=["--auto", "changes", "1", "Use UTC"]); self.note(); r, _ = self.stop()

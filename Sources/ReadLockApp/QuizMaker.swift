@@ -70,6 +70,7 @@ import ReadLockCore
     var pageState: String {
         var state: [String: Any] = ["phase": quiz.phase.rawValue, "round": quiz.set.first?.text ?? ""]
         if quiz.phase == .asking { state["questions"] = quiz.set.map { ["text": $0.text, "options": $0.options] as [String: Any] } }
+        if quiz.phase == .passed { state["longestNote"] = longestNote }
         if quiz.phase == .review {
             state["total"] = quiz.set.count
             state["missed"] = quiz.missed.map { m -> [String: Any] in

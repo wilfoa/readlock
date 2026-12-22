@@ -98,7 +98,11 @@ public struct Quiz: Sendable {
             phase = open.isEmpty ? .unavailable : .ready
             return
         }
-        for p in points { if let i = open.firstIndex(where: { $0.point == p.point }) { open[i].questions += p.questions } }
+        for p in points {
+            // Two points can have the same name: these go to the one that has nothing left to ask.
+            let named = open.indices.filter { open[$0].point == p.point }
+            if let i = named.first(where: { unseen(open[$0]) == nil }) ?? named.first { open[i].questions += p.questions }
+        }
         failed = !needsFresh.isEmpty
         if phase == .writing { phase = failed ? .unavailable : .ready }
     }

@@ -49,9 +49,11 @@ public enum Verdict: Equatable, Sendable {
 public struct Response: Codable, Equatable, Sendable {
     public let id: UUID
     public let verdict: Verdict
-    public init(id: UUID, verdict: Verdict) { self.id = id; self.verdict = verdict }
+    /// What the lock showed. Nil if there was no lock.
+    public let documents: [String]?
+    public init(id: UUID, verdict: Verdict, documents: [String]? = nil) { self.id = id; self.verdict = verdict; self.documents = documents }
 
-    enum CodingKeys: String, CodingKey { case id, verdict, note }
+    enum CodingKeys: String, CodingKey { case id, verdict, note, documents }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -59,12 +61,14 @@ public struct Response: Codable, Equatable, Sendable {
             throw DecodingError.dataCorruptedError(forKey: .verdict, in: c, debugDescription: "unknown verdict")
         }
         verdict = v
+        documents = try c.decodeIfPresent([String].self, forKey: .documents)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encode(verdict.name, forKey: .verdict)
         if case .changes(let note) = verdict { try c.encode(note, forKey: .note) }
+        try c.encodeIfPresent(documents, forKey: .documents)
     }
 }
 
@@ -91,6 +95,9 @@ public func hookOutput(event: String, verdict: Verdict, documents: [String]) -> 
         : ["hookSpecificOutput": ["hookEventName": event, "additionalContext": message]]
     return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) }
 }
+
+/// Over 10,000 characters of added context, Claude Code saves it to a file and shows Claude only the start. This leaves room for the words around the note.
+public let longestNote = 8_000
 
 /// What Claude is told, or nil if there's nothing to tell. Also what goes to the clipboard when Claude stopped waiting.
 public func verdictMessage(_ verdict: Verdict, _ documents: [String]) -> String? {

@@ -106,7 +106,7 @@ import WebKit
         case "approve" where passed || (over && canApprove): finish?(.approved)
         case "changes" where passed:
             let note = (body["note"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !note.isEmpty { finish?(.changes(String(note.prefix(10_000)))) }
+            if !note.isEmpty { finish?(.changes(String(note.prefix(longestNote)))) }
         default: break
         }
     }
