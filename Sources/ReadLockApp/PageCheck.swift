@@ -10,9 +10,13 @@ import WebKit
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), styleMask: .borderless, backing: .buffered, defer: false)
     var verdicts: [String] = []
 
+    /// Each file read in full, as if it had never been reviewed.
+    static func readings(_ paths: [String]) -> [Reading] {
+        paths.compactMap { path in (try? String(contentsOfFile: path, encoding: .utf8)).map { Reading(path: path, text: $0, changed: nil) } }
+    }
+
     func run(seconds: Double, paths: [String]) {
-        let readings = paths.compactMap { path in (try? String(contentsOfFile: path, encoding: .utf8)).map { Reading(path: path, text: $0, changed: nil) } }
-        let view = reader.make(readings: readings, seconds: seconds) { [weak self] verdict in self?.verdicts.append(verdict.rawValue) }
+        let view = reader.make(readings: PageCheck.readings(paths), seconds: seconds) { [weak self] verdict in self?.verdicts.append(verdict.rawValue) }
         window.contentView = view
         guard let web = view as? WKWebView else { return fail("no web view") }
         let start = Date()

@@ -4,7 +4,7 @@ import WebKit
 
 /// The reading screen: the documents, time left, Close, and Approve when there's little to read.
 /// The countdown runs here and pauses while the display sleeps or macOS is locked. The page can't navigate anywhere.
-@MainActor final class Reader: NSObject, LockContent, WKNavigationDelegate, WKScriptMessageHandler {
+@MainActor final class Reader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     let settings: () -> Settings
     private var countdown = Countdown(seconds: 0, start: Date())
     private var web: WKWebView?
@@ -12,13 +12,12 @@ import WebKit
     private var canApprove = false
     private var loaded = false
     private var timer: Timer?
-    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var page = ""
 
     init(settings: @escaping () -> Settings) { self.settings = settings }
 
     func make(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) -> NSView {
-        let words = readings.reduce(0) { $0 + $1.words }
+        let words = readings.words
         canApprove = words < settings().reviewWords
         countdown = Countdown(seconds: seconds.rounded(.up), start: Date(), away: Reader.away())
         loaded = false
@@ -33,23 +32,19 @@ import WebKit
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.setAccessibilityLabel("ReadLock")
-        page = Reader.page(readings: readings, seconds: countdown.total, approve: canApprove)
+        page = Reader.page(readings: readings, words: words, seconds: countdown.total, approve: canApprove)
         web.loadHTMLString(page, baseURL: nil)
         self.web = web
-        let tick = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.update() } }
-        RunLoop.main.add(tick, forMode: .common)
-        timer = tick
-        watchScreen()
+        timer = mainTimer(every: 1) { [weak self] in self?.update() }
         return web
     }
 
-    static func page(readings: [Reading], seconds: TimeInterval, approve: Bool) -> String {
+    static func page(readings: [Reading], words: Int, seconds: TimeInterval, approve: Bool) -> String {
         func resource(_ name: String, _ ext: String) -> String {
             let url = Bundle.main.url(forResource: name, withExtension: ext)
                 ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Resources/\(name).\(ext)")
             return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         }
-        let words = readings.reduce(0) { $0 + $1.words }
         let documents = readings.enumerated().map { i, r in
             let label = readings.count > 1 ? "\(i + 1) of \(readings.count): \(r.name)" : r.name
             let note = r.changed == nil ? "" : "<p class=\"note\">Only the highlighted passages changed since you last reviewed it.</p>\n"
@@ -65,47 +60,28 @@ import WebKit
             .replacingOccurrences(of: "<!--DOCUMENTS-->", with: documents)
     }
 
+    /// Each second: pause while you're away, and show the time left.
     private func update() {
+        countdown.setAway(Reader.away(), at: Date())
         let left = Int(countdown.left(at: Date()).rounded(.up))
         web?.evaluateJavaScript("update(\(left), \(Int(countdown.total)), \(countdown.isPaused))")
     }
 
     /// Why nobody can be reading right now: macOS is locked, or the display sleeps.
-    static func away() -> Set<String> {
+    /// macOS is locked or the display sleeps. Debug builds take READLOCK_FAKE_AWAY=1 or 0 instead, for tests.
+    static func away() -> Bool {
         #if DEBUG
-        if let fake = ProcessInfo.processInfo.environment["READLOCK_FAKE_AWAY"] { return [fake] }
+        if let fake = ProcessInfo.processInfo.environment["READLOCK_FAKE_AWAY"] { return fake == "1" }
         #endif
-        var reasons: Set<String> = []
-        if let session = CGSessionCopyCurrentDictionary() as? [String: Any], session["CGSSessionScreenIsLocked"] as? Bool == true { reasons.insert("locked") }
-        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { reasons.insert("asleep") }
-        return reasons
-    }
-
-    private func watchScreen() {
-        func on(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping @MainActor (inout Countdown, Date) -> Void) -> (NotificationCenter, NSObjectProtocol) {
-            (center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in
-                    guard let self else { return }
-                    change(&self.countdown, Date())
-                    self.update()
-                }
-            })
-        }
-        let workspace = NSWorkspace.shared.notificationCenter, distributed = DistributedNotificationCenter.default()
-        observers = [
-            on(workspace, NSWorkspace.screensDidSleepNotification) { $0.pause("asleep", at: $1) },
-            on(workspace, NSWorkspace.screensDidWakeNotification) { $0.resume("asleep", at: $1) },
-            on(distributed, .init("com.apple.screenIsLocked")) { $0.pause("locked", at: $1) },
-            on(distributed, .init("com.apple.screenIsUnlocked")) { $0.resume("locked", at: $1) },
-        ]
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?["CGSSessionScreenIsLocked"] as? Bool == true || CGDisplayIsAsleep(CGMainDisplayID()) != 0
     }
 
     private func stop() {
         finish = nil
         timer?.invalidate()
         timer = nil
-        observers.forEach { $0.0.removeObserver($0.1) }
-        observers = []
+        page = ""
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "readlock")
         web = nil
     }

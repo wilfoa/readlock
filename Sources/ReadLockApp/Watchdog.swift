@@ -33,22 +33,21 @@ import Foundation
         process = p
         pid = p.processIdentifier
         pipe = ends[1]
-        let timer = Timer(timeInterval: 1, repeats: true) { _ in
-            MainActor.assumeIsolated {
-                guard self.pipe >= 0 else { return }
-                var dot: UInt8 = 46
-                _ = write(self.pipe, &dot, 1)
-            }
+        beat = mainTimer(every: 1) {
+            guard self.pipe >= 0 else { return }
+            var dot: UInt8 = 46
+            _ = write(self.pipe, &dot, 1)
         }
-        RunLoop.main.add(timer, forMode: .common)
-        beat = timer
         return true
     }
 
+    /// Ends the watchdog outright, and closes the pipe in case the signal doesn't arrive.
     func stop() {
         beat?.invalidate()
         beat = nil
-        process = nil
+        let ending = process
+        process = nil                   // so its exit isn't taken for a failure
+        ending?.terminate()
         if pipe >= 0 { close(pipe); pipe = -1 }
     }
 }

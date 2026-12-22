@@ -20,11 +20,16 @@ public struct Reading: Codable, Equatable, Sendable {
 }
 
 /// What a document needs right now, read fresh from disk. Nil if it's gone or needs no lock.
-public func reading(_ path: String, history: History) -> Reading? {
+public func reading(_ path: String, history: History, reviewWords: Int = Settings().reviewWords) -> Reading? {
     guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
-    switch history.review(for: path, text: text) {
+    switch history.review(for: path, text: text, reviewWords: reviewWords) {
     case .full: return Reading(path: path, text: text, changed: nil)
     case .changes(let passages): return Reading(path: path, text: text, changed: passages)
     case .none, .notify, .removed: return nil
     }
+}
+
+extension Array where Element == Reading {
+    /// Words to read across all of them.
+    public var words: Int { reduce(0) { $0 + $1.words } }
 }

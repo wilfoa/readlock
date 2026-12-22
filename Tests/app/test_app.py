@@ -12,7 +12,8 @@ class App(unittest.TestCase):
         self.work = self.home / "work"; self.work.mkdir()
         self.settings(warningSeconds=0.5)
         self.doc = self.work / "x-design.md"; self.doc.write_text("A short design with a handful of words in it.\n")
-        self.env = {**os.environ, "READLOCK_HOME": str(self.home), "READLOCK_NOTIFY_LOG": str(self.home / "notified"), "CLAUDE_CODE_ENTRYPOINT": "cli"}
+        self.env = {**os.environ, "READLOCK_HOME": str(self.home), "READLOCK_NOTIFY_LOG": str(self.home / "notified"), "CLAUDE_CODE_ENTRYPOINT": "cli",
+                    "READLOCK_FAKE_AWAY": "0"}     # the countdown mustn't depend on whether this Mac's screen is locked right now
         self.apps = []
 
     def tearDown(self):
@@ -23,8 +24,10 @@ class App(unittest.TestCase):
     def settings(self, **values):
         (self.home / "settings.json").write_text(json.dumps({"excludedFolders": [], "excludedPrefixes": [], **values}))
 
-    def start_app(self, verdict="approved", seconds=1):
-        p = subprocess.Popen([str(APP), "--auto", verdict, str(seconds)], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def start_app(self, verdict="approved", seconds=1, args=None):
+        """The app answering every lock with `verdict` after `seconds`, or with `args` instead (the real lock for [])."""
+        args = ["--auto", verdict, str(seconds)] if args is None else args
+        p = subprocess.Popen([str(APP), *args], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.apps.append(p)
         end = time.monotonic() + 10
         while time.monotonic() < end:
@@ -119,9 +122,7 @@ class App(unittest.TestCase):
 
     def test_no_watchdog_means_no_lock(self):
         self.env["READLOCK_WATCHDOG"] = "/nonexistent/readlock-watchdog"
-        p = subprocess.Popen([str(APP)], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); self.apps.append(p)
-        end = time.monotonic() + 10
-        while not (self.home / "readlock.sock").exists(): self.assertLess(time.monotonic(), end); time.sleep(0.05)
+        self.start_app(args=[])
         time.sleep(0.3); self.note()
         r, took = self.stop()
         self.assertEqual(r.stdout, ""); self.assertLess(took, 5)
@@ -144,9 +145,13 @@ class App(unittest.TestCase):
     def boot(self):
         return int(re.search(r"sec = (\d+)", subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True).stdout).group(1))
 
+    def restart_marker(self, boot, seconds_ago=0):
+        # Swift's Date counts from 2001, 978307200 seconds after 1970.
+        (self.home / "restarting.json").write_text(json.dumps({"boot": boot, "at": time.time() - 978307200 - seconds_ago}))
+
     def leftover_lock(self, boot, seconds_ago):
         (self.home / "locked.json").write_text(json.dumps([{"path": str(self.doc), "text": self.doc.read_text()}]))
-        (self.home / "restarting.json").write_text(json.dumps({"boot": boot, "at": time.time() - 978307200 - seconds_ago}))
+        self.restart_marker(boot, seconds_ago)
 
     def test_a_cancelled_restart_locks_again(self):
         self.leftover_lock(self.boot(), 59)
@@ -163,7 +168,7 @@ class App(unittest.TestCase):
 
     def test_quitting_for_a_restart_asks_launchd_to_start_it_again(self):
         p = self.start_app("approved", 30)
-        (self.home / "restarting.json").write_text(json.dumps({"boot": self.boot(), "at": time.time() - 978307200}))
+        self.restart_marker(self.boot())
         p.send_signal(signal.SIGTERM)
         self.assertEqual(p.wait(timeout=5), 75)
 
@@ -227,7 +232,7 @@ class App(unittest.TestCase):
         self.assertEqual(c["afterCrash"]["update"], "function")
 
     def test_a_lock_that_starts_while_you_are_away_waits_for_you(self):
-        self.env["READLOCK_FAKE_AWAY"] = "locked"
+        self.env["READLOCK_FAKE_AWAY"] = "1"
         c = self.check_page(1, self.doc)
         self.assertEqual(c["before"]["paused"], "Paused while the screen is locked.")
         self.assertTrue(c["after"]["closeOff"])

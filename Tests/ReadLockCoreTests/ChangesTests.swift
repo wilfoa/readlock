@@ -7,6 +7,9 @@ func document(_ count: Int, size: Int = 10, tag: String = "w") -> String {
     (0..<count).map { p in (0..<size).map { "\(tag)\(p)x\($0)" }.joined(separator: " ") + "." }.joined(separator: "\n\n")
 }
 
+func changedWords(from old: String, to new: String) -> Int { changes(from: passages(in: old), to: passages(in: new)).words }
+func changedPassages(from old: String, to new: String) -> Set<Int> { changes(from: passages(in: old), to: passages(in: new)).passages }
+
 @Suite struct ChangesTests {
     @Test func countsTheLargerOfAddedAndRemoved() {
         #expect(changedWords(from: "one two three", to: "one two three") == 0)

@@ -1,11 +1,6 @@
 import AppKit
 import ReadLockCore
 
-/// What the lock shows on the main display. Calls `done` once the reader is finished.
-@MainActor protocol LockContent: AnyObject {
-    func make(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) -> NSView
-}
-
 final class LockWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
@@ -14,7 +9,7 @@ final class LockWindow: NSWindow {
 /// Covers every display and keeps focus until the reader is done. Never locks without the watchdog,
 /// and ends if the watchdog stops. Debug builds end after 120 seconds, or at once on Ctrl-Opt-Cmd-U.
 @MainActor final class ScreenLock: NSObject, Locker {
-    let content: LockContent
+    let content: Reader
     let watchdogPath: String
     let restartMarker: URL
     let hang: Bool
@@ -31,7 +26,7 @@ final class LockWindow: NSWindow {
     private var engaged = false
     private var restartCheck: DispatchWorkItem?
 
-    init(content: LockContent, watchdogPath: String, restartMarker: URL, hang: Bool, log: @escaping (String) -> Void) {
+    init(content: Reader, watchdogPath: String, restartMarker: URL, hang: Bool, log: @escaping (String) -> Void) {
         self.content = content
         self.watchdogPath = watchdogPath
         self.restartMarker = restartMarker
@@ -39,10 +34,10 @@ final class LockWindow: NSWindow {
         self.log = log
     }
 
-    func lock(_ job: Job, readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) {
+    func lock(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) {
         guard watchdog.start(path: watchdogPath, stopped: { [weak self] in self?.watchdogStopped() }) else {
             log("no watchdog")
-            Notifier.post("ReadLock couldn't start its watchdog, so it didn't lock \(readings.map(\.name).joined(separator: ", ")).")
+            Notifier.post("ReadLock couldn't start its watchdog, so it didn't lock \(fileNames(readings.map(\.path))).")
             return done(.none)
         }
         finish = { [weak self] verdict in
@@ -244,8 +239,13 @@ final class LockWindow: NSWindow {
     }
 
     private func every(_ seconds: TimeInterval, repeats: Bool = true, _ body: @escaping @MainActor () -> Void) {
-        let t = Timer(timeInterval: seconds, repeats: repeats) { _ in MainActor.assumeIsolated { body() } }
-        RunLoop.main.add(t, forMode: .common)
-        timers.append(t)
+        timers.append(mainTimer(every: seconds, repeats: repeats, body))
     }
+}
+
+/// A timer on the main thread that keeps firing while a menu or an alert is open.
+@MainActor func mainTimer(every seconds: TimeInterval, repeats: Bool = true, _ body: @escaping @MainActor () -> Void) -> Timer {
+    let t = Timer(timeInterval: seconds, repeats: repeats) { _ in MainActor.assumeIsolated { body() } }
+    RunLoop.main.add(t, forMode: .common)
+    return t
 }

@@ -8,12 +8,31 @@ public struct Home: Sendable {
             ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/ReadLock")
     }
     public var socket: String { folder.appending(path: "readlock.sock").path }
-    public var settings: Settings { Settings.load(from: folder.appending(path: "settings.json")) }
+    public var settingsFile: URL { folder.appending(path: "settings.json") }
+    /// The documents of a lock that's up, so a lock the app didn't finish is known when it starts again.
+    public var lockedFile: URL { folder.appending(path: "locked.json") }
+    /// Written when Restart Mac is chosen during a lock: see RestartMarker.
+    public var restartFile: URL { folder.appending(path: "restarting.json") }
+    public var settings: Settings { Settings.load(from: settingsFile) }
     public var notes: Notes { Notes(folder: folder.appending(path: "notes")) }
     public var seen: Seen { Seen(folder: folder.appending(path: "sessions")) }
-    public func makeFolder() {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    }
+    public func makeFolder() { makePrivateFolder(folder) }
+
+    /// The app's log: file names and events only, never what the documents say.
+    public func log(_ line: String) { appendLine("\(Date().ISO8601Format()) \(line)", to: folder.appending(path: "app.log").path) }
+}
+
+/// A folder only this user can open.
+public func makePrivateFolder(_ url: URL) {
+    try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+}
+
+/// Appends one line. One small append is atomic, so writers working in parallel can't mix their lines.
+public func appendLine(_ line: String, to path: String) {
+    let fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0o600)
+    guard fd >= 0 else { return }
+    _ = writeAll(fd, Data((line + "\n").utf8))
+    close(fd)
 }
 
 /// Documents written in each session that may need a review. One file per session, one JSON line per note.
@@ -21,12 +40,9 @@ public struct Notes: Sendable {
     public let folder: URL
 
     public func add(session: String, path: String) {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        makePrivateFolder(folder)
         guard let line = try? JSONEncoder().encode(["path": path]) else { return }
-        let fd = open(file(session).path, O_WRONLY | O_CREAT | O_APPEND, 0o600)
-        guard fd >= 0 else { return }
-        _ = writeAll(fd, line + Data([10]))     // one small append is atomic, so parallel tool calls can't mix lines
-        close(fd)
+        appendLine(String(decoding: line, as: UTF8.self), to: file(session).path)
     }
 
     /// Noted paths for the session, oldest first, without repeats.
@@ -41,8 +57,8 @@ public struct Notes: Sendable {
         return found
     }
 
-    public func remove(session: String, paths gone: [String]) {
-        let left = paths(session: session).filter { !gone.contains($0) }
+    /// Keeps only these paths for the session.
+    public func set(session: String, paths left: [String]) {
         if left.isEmpty { try? FileManager.default.removeItem(at: file(session)); return }
         let body = left.compactMap { try? JSONEncoder().encode(["path": $0]) }.map { $0 + Data([10]) }.reduce(Data(), +)
         try? body.write(to: file(session), options: .atomic)

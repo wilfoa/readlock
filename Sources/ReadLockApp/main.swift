@@ -15,16 +15,18 @@ import ReadLockCore
     func applicationWillTerminate(_ notification: Notification) {
         model.stop()
         // Quit by macOS on the way to a restart: exit with an error, so launchd starts ReadLock again if the restart is cancelled.
-        if FileManager.default.fileExists(atPath: model.restartFile.path) { exit(75) }
+        if FileManager.default.fileExists(atPath: model.home.restartFile.path) { exit(75) }
     }
 }
 
 let args = CommandLine.arguments
+let watchdog = ProcessInfo.processInfo.environment["READLOCK_WATCHDOG"]
+    ?? Bundle.main.executableURL!.deletingLastPathComponent().appending(path: "readlock-watchdog").path
 #if DEBUG
 // --page <file>...: print the reading screen for these documents, for checking it in a browser.
 if let i = args.firstIndex(of: "--page") {
-    let readings = args[(i + 1)...].compactMap { path in (try? String(contentsOfFile: path, encoding: .utf8)).map { Reading(path: path, text: $0, changed: nil) } }
-    print(Reader.page(readings: readings, seconds: readingTime(words: readings.reduce(0) { $0 + $1.words }, estimate: nil), approve: false))
+    let readings = PageCheck.readings(Array(args[(i + 1)...]))
+    print(Reader.page(readings: readings, words: readings.words, seconds: readingTime(words: readings.words, estimate: nil), approve: false))
     exit(0)
 }
 // --busy: what would hold a lock back right now.
@@ -36,10 +38,8 @@ if args.contains("--busy") {
 if args.contains("--check-watchdog") {
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
-    let path = ProcessInfo.processInfo.environment["READLOCK_WATCHDOG"]
-        ?? Bundle.main.executableURL!.deletingLastPathComponent().appending(path: "readlock-watchdog").path
     let dog = Watchdog()
-    guard dog.start(path: path, stopped: { print("watchdog stopped by itself"); exit(2) }) else { print("no watchdog"); exit(1) }
+    guard dog.start(path: watchdog, stopped: { print("watchdog stopped by itself"); exit(2) }) else { print("no watchdog"); exit(1) }
     let pid = dog.pid
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { dog.stop() }
     DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
@@ -71,18 +71,8 @@ signal(SIGTERM, SIG_IGN)
 let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 terminate.setEventHandler { NSApp.terminate(nil) }
 terminate.resume()
-let environment = ProcessInfo.processInfo.environment
-let watchdog = environment["READLOCK_WATCHDOG"]
-    ?? Bundle.main.executableURL!.deletingLastPathComponent().appending(path: "readlock-watchdog").path
-#if DEBUG
-let hang = args.contains("--hang")
-#else
-let hang = false
-#endif
-
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-var logLine: (String) -> Void = { _ in }
 let content = Reader(settings: { home.settings })
 let locker: Locker
 if let i = args.firstIndex(of: "--auto"), i + 2 < args.count, let verdict = Verdict(rawValue: args[i + 1]), let seconds = Double(args[i + 2]) {
@@ -90,10 +80,9 @@ if let i = args.firstIndex(of: "--auto"), i + 2 < args.count, let verdict = Verd
 } else if args.contains("--window") {
     locker = WindowLocker(content: content)
 } else {
-    locker = ScreenLock(content: content, watchdogPath: watchdog, restartMarker: home.folder.appending(path: "restarting.json"), hang: hang, log: { logLine($0) })
+    locker = ScreenLock(content: content, watchdogPath: watchdog, restartMarker: home.restartFile, hang: args.contains("--hang"), log: home.log)
 }
 let model = AppModel(home: home, locker: locker)
-logLine = { model.log($0) }
 let delegate = AppDelegate(model: model)
 app.delegate = delegate
 app.run()

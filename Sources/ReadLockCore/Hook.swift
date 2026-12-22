@@ -6,13 +6,11 @@ public struct HookInput: Decodable, Sendable {
     public struct Cron: Decodable, Sendable { public let id: String? }
     public struct ToolInput: Decodable, Sendable {
         public let file_path: String?
-        public let notebook_path: String?
         public let command: String?
     }
     public let session_id: String
     public let hook_event_name: String
     public let cwd: String?
-    public let stop_hook_active: Bool?
     public let background_tasks: [Task]?
     public let session_crons: [Cron]?
     public let agent_id: String?
@@ -39,21 +37,19 @@ public struct Response: Codable, Equatable, Sendable {
     public init(id: UUID, verdict: Verdict) { self.id = id; self.verdict = verdict }
 }
 
-public enum Gate: Equatable, Sendable { case pass, ask(documents: [String]) }
-
 /// Background shells, such as a dev server, would otherwise keep a session from ever locking.
 let backgroundThatDoesntHold: Set<String> = ["shell", "monitor"]
 
 /// Whether this moment should ask the app about the noted documents.
 /// `ralphSession` is the session a ralph-loop state file names: empty means every session.
-public func gate(_ input: HookInput, entrypoint: String?, noted: [String], ralphSession: String?) -> Gate {
-    if entrypoint?.hasPrefix("sdk") == true { return .pass }        // claude -p and the Agent SDK have no person in them
-    if input.agent_id != nil { return .pass }
-    if noted.isEmpty { return .pass }
-    if input.background_tasks?.contains(where: { !backgroundThatDoesntHold.contains($0.type ?? "") }) == true { return .pass }
-    if input.session_crons?.isEmpty == false { return .pass }
-    if let ralphSession, ralphSession.isEmpty || ralphSession == input.session_id { return .pass }
-    return .ask(documents: noted)
+public func gate(_ input: HookInput, entrypoint: String?, noted: [String], ralphSession: String?) -> Bool {
+    if isHeadless(entrypoint) { return false }
+    if input.agent_id != nil { return false }
+    if noted.isEmpty { return false }
+    if input.background_tasks?.contains(where: { !backgroundThatDoesntHold.contains($0.type ?? "") }) == true { return false }
+    if input.session_crons?.isEmpty == false { return false }
+    if let ralphSession, ralphSession.isEmpty || ralphSession == input.session_id { return false }
+    return true
 }
 
 /// What the hook prints for Claude Code. Nothing when there's no verdict, so the turn ends or the question shows as usual.
@@ -74,6 +70,12 @@ public func approvalMessage(_ documents: [String]) -> String {
 func listed(_ items: [String]) -> String {
     items.count < 2 ? items.joined() : items.dropLast().joined(separator: ", ") + " and " + items[items.count - 1]
 }
+
+/// "a-plan.md, b-spec.md and c-design.md" for these paths.
+public func fileNames(_ paths: [String]) -> String { listed(paths.map { URL(fileURLWithPath: $0).lastPathComponent }) }
+
+/// claude -p and the Agent SDK run with no person watching.
+public func isHeadless(_ entrypoint: String?) -> Bool { entrypoint?.hasPrefix("sdk") == true }
 
 /// The session a ralph-loop state file belongs to. An empty string means an old file without one, which covers every session.
 public func ralphLoopSession(_ stateFile: String) -> String {

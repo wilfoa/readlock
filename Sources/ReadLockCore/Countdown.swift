@@ -1,32 +1,26 @@
 import Foundation
 
-/// Time left to read. Paused while any reason holds, such as "locked" or "asleep": nobody is reading then.
+/// Time left to read. Paused while you're away: macOS is locked or the display sleeps.
 public struct Countdown: Sendable {
     public let total: TimeInterval
     let start: Date
-    var away: Set<String>
     var pausedAt: Date?
     var pausedFor: TimeInterval = 0
 
-    public init(seconds: TimeInterval, start: Date, away: Set<String> = []) {
+    public init(seconds: TimeInterval, start: Date, away: Bool = false) {
         total = seconds
         self.start = start
-        self.away = away
-        pausedAt = away.isEmpty ? nil : start
+        pausedAt = away ? start : nil
     }
 
     public var isPaused: Bool { pausedAt != nil }
 
-    public mutating func pause(_ reason: String, at now: Date) {
-        away.insert(reason)
-        if pausedAt == nil { pausedAt = now }
-    }
-
-    public mutating func resume(_ reason: String, at now: Date) {
-        away.remove(reason)
-        guard away.isEmpty, let at = pausedAt else { return }
-        pausedFor += now.timeIntervalSince(at)
-        pausedAt = nil
+    public mutating func setAway(_ away: Bool, at now: Date) {
+        if away, pausedAt == nil { pausedAt = now }
+        if !away, let at = pausedAt {
+            pausedFor += now.timeIntervalSince(at)
+            pausedAt = nil
+        }
     }
 
     public func left(at now: Date) -> TimeInterval {

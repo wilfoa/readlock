@@ -22,11 +22,9 @@ public final class History {
 
     private let file: URL
     private var entries: [String: Entry]
-    public let reviewWords: Int
 
-    public init(folder: URL, reviewWords: Int = Settings().reviewWords) {
+    public init(folder: URL) {
         file = folder.appending(path: "history.json")
-        self.reviewWords = reviewWords
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
@@ -39,7 +37,7 @@ public final class History {
         }
     }
 
-    public func review(for path: String, text: String) -> Review {
+    public func review(for path: String, text: String, reviewWords: Int = Settings().reviewWords) -> Review {
         guard let last = entries[key(path)] else { return .full }
         if last.text == text { return .none }
         let (words, edited) = changes(from: passages(in: last.text), to: passages(in: text))

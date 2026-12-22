@@ -8,8 +8,8 @@ import AppKit
     let pause = NSMenuItem(title: "Pause for an hour", action: #selector(pauseClicked), keyEquivalent: "")
     let settings = NSMenuItem(title: "Open settings", action: #selector(settingsClicked), keyEquivalent: "")
     let quit = NSMenuItem(title: "Quit ReadLock", action: #selector(quitClicked), keyEquivalent: "")
-    var onPause: () -> Void = {}, onResume: () -> Void = {}, onSettings: () -> Void = {}, onQuit: () -> Void = {}
-    private var paused = false
+    var onPauseClicked: () -> Void = {}, onSettings: () -> Void = {}, onQuit: () -> Void = {}
+    private var shown: (String, String, Bool, Bool)?
 
     override init() {
         super.init()
@@ -22,16 +22,18 @@ import AppKit
         item.menu = menu
     }
 
+    /// Called every second, so it only touches the menu when something changed.
     func show(state text: String, today used: String, locked: Bool, paused: Bool) {
+        if let shown, shown == (text, used, locked, paused) { return }
+        shown = (text, used, locked, paused)
         state.title = text
         today.title = used
-        self.paused = paused
         pause.title = paused ? "Resume" : "Pause for an hour"
         pause.isEnabled = !locked
         quit.isEnabled = !locked
     }
 
-    @objc func pauseClicked() { paused ? onResume() : onPause() }
+    @objc func pauseClicked() { onPauseClicked() }
     @objc func settingsClicked() { onSettings() }
     @objc func quitClicked() { onQuit() }
 }

@@ -25,7 +25,6 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>LSUIElement</key><true/>
-  <key>ReadLockBuild</key><string>$config</string>
 </dict></plist>
 PLIST
 codesign --force --sign - "$app" >&2

@@ -3,7 +3,7 @@ import ReadLockCore
 
 /// Shows the documents until the reader is done, then says how it ended.
 @MainActor protocol Locker: AnyObject {
-    func lock(_ job: Job, readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void)
+    func lock(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void)
 }
 
 /// For tests: ends by itself after a few seconds with a set verdict.
@@ -11,7 +11,7 @@ import ReadLockCore
     let verdict: Verdict, seconds: TimeInterval
     init(verdict: Verdict, seconds: TimeInterval) { self.verdict = verdict; self.seconds = seconds }
 
-    func lock(_ job: Job, readings: [Reading], seconds _: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) {
+    func lock(readings: [Reading], seconds _: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) {
         let verdict = verdict
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { done(verdict) } }
     }
@@ -19,11 +19,11 @@ import ReadLockCore
 
 /// The lock's content in an ordinary window, for everything that doesn't need a real lock.
 @MainActor final class WindowLocker: Locker {
-    let content: LockContent
+    let content: Reader
     var window: NSWindow?
-    init(content: LockContent) { self.content = content }
+    init(content: Reader) { self.content = content }
 
-    func lock(_ job: Job, readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) {
+    func lock(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 760), styleMask: [.titled, .resizable, .miniaturizable], backing: .buffered, defer: false)
         w.title = "ReadLock (window)"
         w.isReleasedWhenClosed = false

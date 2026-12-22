@@ -32,7 +32,7 @@ public func missedHook(log: [String], seen: Set<String>, settings: Settings = Se
             continue
         }
     }
-    guard ended, let session, !seen.contains(sessionName(session)), !(entrypoint ?? "").hasPrefix("sdk") else { return nil }
+    guard ended, let session, !seen.contains(sessionName(session)), !isHeadless(entrypoint) else { return nil }
     return written.last
 }
 
@@ -52,13 +52,9 @@ public struct Seen: Sendable {
 
     public func mark(_ session: String) {
         let file = folder.appending(path: sessionName(session)).path
-        let fd = open(file, O_WRONLY | O_CREAT, 0o600)
-        if fd < 0 {
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let again = open(file, O_WRONLY | O_CREAT, 0o600)
-            if again >= 0 { futimes(again, nil); close(again) }
-            return
-        }
+        var fd = open(file, O_WRONLY | O_CREAT, 0o600)
+        if fd < 0 { makePrivateFolder(folder); fd = open(file, O_WRONLY | O_CREAT, 0o600) }
+        guard fd >= 0 else { return }
         futimes(fd, nil)    // keep it fresh, so a week-old prune only drops sessions that went quiet
         close(fd)
     }

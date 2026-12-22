@@ -1,13 +1,5 @@
-/// The larger of words added and words removed. Word order doesn't count, so moving a passage changes nothing.
-public func changedWords(from old: String, to new: String) -> Int {
-    changes(from: passages(in: old), to: passages(in: new)).words
-}
-
-/// The ids of passages in `new` that weren't in `old`, as written.
-public func changedPassages(from old: String, to new: String) -> Set<Int> {
-    changes(from: passages(in: old), to: passages(in: new)).passages
-}
-
+/// The larger of words added and words removed, and the ids of passages in `new` that weren't in `old` as written.
+/// Word order doesn't count, so moving a passage changes nothing.
 func changes(from old: [Passage], to new: [Passage]) -> (words: Int, passages: Set<Int>) {
     // Identical passages cancel out first, so a long document with a few edits stays cheap.
     var unmatched = Dictionary(old.map { ($0.text, 1) }, uniquingKeysWith: +)

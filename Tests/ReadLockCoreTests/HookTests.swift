@@ -11,42 +11,42 @@ func hookInput(_ json: String) throws -> HookInput { try JSONDecoder().decode(Ho
     }
 
     @Test func aPersonsSessionWithANotedDocumentAsks() throws {
-        #expect(gate(try stop(), entrypoint: "cli", noted: doc, ralphSession: nil) == .ask(documents: doc))
+        #expect(gate(try stop(), entrypoint: "cli", noted: doc, ralphSession: nil) == true)
     }
     @Test func nothingNotedPasses() throws {
-        #expect(gate(try stop(), entrypoint: "cli", noted: [], ralphSession: nil) == .pass)
+        #expect(gate(try stop(), entrypoint: "cli", noted: [], ralphSession: nil) == false)
     }
     @Test func claudeDashPPasses() throws {
-        #expect(gate(try stop(), entrypoint: "sdk-cli", noted: doc, ralphSession: nil) == .pass)
-        #expect(gate(try stop(), entrypoint: "sdk-ts", noted: doc, ralphSession: nil) == .pass)
+        #expect(gate(try stop(), entrypoint: "sdk-cli", noted: doc, ralphSession: nil) == false)
+        #expect(gate(try stop(), entrypoint: "sdk-ts", noted: doc, ralphSession: nil) == false)
     }
     @Test func anUnknownEntrypointCountsAsAPerson() throws {
-        #expect(gate(try stop(), entrypoint: nil, noted: doc, ralphSession: nil) == .ask(documents: doc))
+        #expect(gate(try stop(), entrypoint: nil, noted: doc, ralphSession: nil) == true)
     }
     @Test(arguments: ["shell", "monitor"]) func backgroundShellsDontHoldItOff(_ type: String) throws {
         let input = try stop(#", "background_tasks": [{"id": "1", "type": "\#(type)", "status": "running", "description": "dev server"}]"#)
-        #expect(gate(input, entrypoint: "cli", noted: doc, ralphSession: nil) == .ask(documents: doc))
+        #expect(gate(input, entrypoint: "cli", noted: doc, ralphSession: nil) == true)
     }
     @Test(arguments: ["subagent", "workflow", "teammate", "MCP task"]) func otherBackgroundWorkPasses(_ type: String) throws {
         let input = try stop(#", "background_tasks": [{"id": "1", "type": "\#(type)", "status": "running", "description": "x"}]"#)
-        #expect(gate(input, entrypoint: "cli", noted: doc, ralphSession: nil) == .pass)
+        #expect(gate(input, entrypoint: "cli", noted: doc, ralphSession: nil) == false)
     }
     @Test func aScheduledWakeupPasses() throws {
         let input = try stop(#", "session_crons": [{"id": "c", "schedule": "*/5 * * * *", "recurring": true, "prompt": "go"}]"#)
-        #expect(gate(input, entrypoint: "cli", noted: doc, ralphSession: nil) == .pass)
+        #expect(gate(input, entrypoint: "cli", noted: doc, ralphSession: nil) == false)
     }
     @Test func thisSessionsRalphLoopPasses() throws {
-        #expect(gate(try stop(), entrypoint: "cli", noted: doc, ralphSession: "s1") == .pass)
-        #expect(gate(try stop(), entrypoint: "cli", noted: doc, ralphSession: "") == .pass)
-        #expect(gate(try stop(), entrypoint: "cli", noted: doc, ralphSession: "other") == .ask(documents: doc))
+        #expect(gate(try stop(), entrypoint: "cli", noted: doc, ralphSession: "s1") == false)
+        #expect(gate(try stop(), entrypoint: "cli", noted: doc, ralphSession: "") == false)
+        #expect(gate(try stop(), entrypoint: "cli", noted: doc, ralphSession: "other") == true)
     }
     @Test func aSubagentsQuestionPasses() throws {
         let input = try hookInput(#"{"session_id": "s1", "hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "agent_id": "a1", "tool_input": {}}"#)
-        #expect(gate(input, entrypoint: "cli", noted: doc, ralphSession: nil) == .pass)
+        #expect(gate(input, entrypoint: "cli", noted: doc, ralphSession: nil) == false)
     }
     @Test func aContinuedTurnStillAsks() throws {
         let active = try hookInput(#"{"session_id": "s1", "hook_event_name": "Stop", "stop_hook_active": true}"#)
-        #expect(gate(active, entrypoint: "cli", noted: doc, ralphSession: nil) == .ask(documents: doc))
+        #expect(gate(active, entrypoint: "cli", noted: doc, ralphSession: nil) == true)
     }
 }
 

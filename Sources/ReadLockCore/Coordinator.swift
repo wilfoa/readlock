@@ -63,10 +63,7 @@ public struct Coordinator: Sendable {
             return []
         case .callStarted:
             inCall = true
-            guard let w = warning else { return [] }
-            warning = nil
-            queue.insert(w.job, at: 0)
-            return [.cancelWarning]
+            return withdrawWarning()
         case .callEnded:
             inCall = false
             return advance(now)
@@ -88,15 +85,21 @@ public struct Coordinator: Sendable {
             return answer(l.job, verdict) + advance(now)
         case .paused:
             paused = true
-            var actions: [Action] = []
-            if let w = warning { warning = nil; queue.insert(w.job, at: 0); actions.append(.cancelWarning) }
-            for job in queue { actions += job.requests.filter { !left.contains($0) }.map { .reply($0, .none) } }
+            let actions = withdrawWarning() + queue.flatMap { answer($0, .none) }
             queue = []
             return actions
         case .resumed:
             paused = false
             return advance(now)
         }
+    }
+
+    /// The job being warned about goes back to the head of the queue.
+    mutating func withdrawWarning() -> [Action] {
+        guard let w = warning else { return [] }
+        warning = nil
+        queue.insert(w.job, at: 0)
+        return [.cancelWarning]
     }
 
     /// The same documents again join the job already waiting for them, or the lock that's up.
@@ -112,7 +115,7 @@ public struct Coordinator: Sendable {
         guard locked == nil, warning == nil, !inCall, !paused, !queue.isEmpty else { return [] }
         if usedUp(now) {
             let dropped = queue; queue = []
-            return dropped.flatMap { job in [.notify(usedUpMessage(job.documents))] + job.requests.filter { !left.contains($0) }.map { .reply($0, .none) } }
+            return dropped.flatMap { job in [.notify(usedUpMessage(job.documents))] + answer(job, .none) }
         }
         if let last = lastUnlock, now < last.addingTimeInterval(settings.minutesBetweenLocks * 60) { return [] }
         let job = queue.removeFirst()
@@ -138,7 +141,6 @@ public struct Coordinator: Sendable {
     }
 
     func usedUpMessage(_ documents: [String]) -> String {
-        let names = listed(documents.map { URL(fileURLWithPath: $0).lastPathComponent })
-        return "ReadLock's \(Int(settings.dailyMinutes)) minutes for today are used up, so \(names) wasn't locked."
+        "ReadLock's \(Int(settings.dailyMinutes)) minutes for today are used up, so \(fileNames(documents)) wasn't locked."
     }
 }
