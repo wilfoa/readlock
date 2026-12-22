@@ -117,6 +117,17 @@ class App(unittest.TestCase):
         r, took = self.stop()
         self.assertEqual(r.stdout, ""); self.assertLess(took, 1)
 
+    def test_no_watchdog_means_no_lock(self):
+        self.env["READLOCK_WATCHDOG"] = "/nonexistent/readlock-watchdog"
+        p = subprocess.Popen([str(APP)], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); self.apps.append(p)
+        end = time.monotonic() + 10
+        while not (self.home / "readlock.sock").exists(): self.assertLess(time.monotonic(), end); time.sleep(0.05)
+        time.sleep(0.3); self.note()
+        r, took = self.stop()
+        self.assertEqual(r.stdout, ""); self.assertLess(took, 5)
+        self.assertIn("no watchdog", self.log())
+        self.assertIn("didn't lock", (self.home / "notified").read_text())
+
     def test_only_one_copy_runs(self):
         self.start_app()
         second = subprocess.run([str(APP), "--auto", "none", "1"], env=self.env, capture_output=True, text=True, timeout=10)

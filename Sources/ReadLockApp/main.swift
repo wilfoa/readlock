@@ -23,15 +23,30 @@ if Server.isRunning(at: home.socket) {
     exit(1)
 }
 
-let locker: Locker
-if let i = args.firstIndex(of: "--auto"), i + 2 < args.count, let verdict = Verdict(rawValue: args[i + 1]), let seconds = Double(args[i + 2]) {
-    locker = AutoLocker(verdict: verdict, seconds: seconds)
-} else {
-    locker = StandInLocker()
-}
+signal(SIGPIPE, SIG_IGN)
+let environment = ProcessInfo.processInfo.environment
+let watchdog = environment["READLOCK_WATCHDOG"]
+    ?? Bundle.main.executableURL!.deletingLastPathComponent().appending(path: "readlock-watchdog").path
+#if DEBUG
+let hang = args.contains("--hang")
+#else
+let hang = false
+#endif
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-let delegate = AppDelegate(model: AppModel(home: home, locker: locker))
+var logLine: (String) -> Void = { _ in }
+let content = BasicContent()
+let locker: Locker
+if let i = args.firstIndex(of: "--auto"), i + 2 < args.count, let verdict = Verdict(rawValue: args[i + 1]), let seconds = Double(args[i + 2]) {
+    locker = AutoLocker(verdict: verdict, seconds: seconds)
+} else if args.contains("--window") {
+    locker = WindowLocker(content: content)
+} else {
+    locker = ScreenLock(content: content, watchdogPath: watchdog, hang: hang, log: { logLine($0) })
+}
+let model = AppModel(home: home, locker: locker)
+logLine = { model.log($0) }
+let delegate = AppDelegate(model: model)
 app.delegate = delegate
 app.run()

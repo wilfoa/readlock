@@ -40,6 +40,9 @@ import ReadLockCore
         menu.onQuit = { NSApp.terminate(nil) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         log("started")
+        if SystemLock.lockFunction == nil, SystemLock.asksForPasswordImmediately() == false {
+            Notifier.post("macOS doesn't ask for your password right after the display sleeps, so Ctrl-Cmd-Q won't lock your Mac while ReadLock is up. Change it in System Settings, Lock Screen.")
+        }
         refreshMenu()
     }
 

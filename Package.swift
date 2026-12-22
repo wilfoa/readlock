@@ -9,6 +9,7 @@ let package = Package(
         .target(name: "ReadLockCore", dependencies: [.product(name: "Markdown", package: "swift-markdown")]),
         .executableTarget(name: "readlock", dependencies: ["ReadLockCore"]),
         .executableTarget(name: "ReadLockApp", dependencies: ["ReadLockCore"]),
+        .executableTarget(name: "readlock-watchdog", dependencies: ["ReadLockCore"]),
         .testTarget(name: "ReadLockCoreTests", dependencies: ["ReadLockCore"]),
     ]
 )
