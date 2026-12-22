@@ -1,32 +1,5 @@
-import Foundation
 import Testing
 @testable import ReadLockCore
-
-@Suite struct RestartTests {
-    let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let boot = 1_799_990_000
-
-    @Test func noMarkerMeansTheLockWasCutShort() {
-        #expect(afterRelaunch(nil, boot: boot, now: now) == .skipped)
-    }
-
-    @Test func aRestartThatHappenedCountsAsSkipped() {
-        let marker = RestartMarker(boot: boot - 500, at: now.addingTimeInterval(-90))
-        #expect(afterRelaunch(marker, boot: boot, now: now) == .skipped)
-    }
-
-    @Test func aCancelledRestartLocksAgainAMinuteAfterTheClick() {
-        let marker = RestartMarker(boot: boot, at: now.addingTimeInterval(-15))
-        #expect(afterRelaunch(marker, boot: boot, now: now) == .lockAgain(in: 45))
-        let late = RestartMarker(boot: boot, at: now.addingTimeInterval(-200))
-        #expect(afterRelaunch(late, boot: boot, now: now) == .lockAgain(in: 0))
-    }
-
-    @Test func anOldMarkerIsIgnored() {
-        let marker = RestartMarker(boot: boot, at: now.addingTimeInterval(-3 * 3600))
-        #expect(afterRelaunch(marker, boot: boot, now: now) == .skipped)
-    }
-}
 
 @Suite struct ShortcutTests {
     @Test func ctrlCmdQLocksTheMac() {

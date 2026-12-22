@@ -28,8 +28,7 @@ It never locks during a call (microphone or camera in use), more than once every
 ### Getting out early
 
 - **Ctrl-Cmd-Q** still locks your Mac. After you sign in again, ReadLock is still there.
-- **Restart Mac** (bottom right) restarts it. Other apps can still ask about unsaved work. If the Mac is still up a minute later, the lock comes back.
-- Turning the Mac off and on works too.
+- **The power button** is the way out: press and hold it until the Mac turns off. Unsaved work in other apps is lost. The document then counts as skipped, not approved.
 
 Apart from passing the quiz, nothing else ends a lock early, including Cmd-Q, Cmd-Tab and Force Quit.
 

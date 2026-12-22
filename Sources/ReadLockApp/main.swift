@@ -14,8 +14,6 @@ import ReadLockCore
 
     func applicationWillTerminate(_ notification: Notification) {
         model.stop()
-        // Quit by macOS on the way to a restart: exit with an error, so launchd starts ReadLock again if the restart is cancelled.
-        if FileManager.default.fileExists(atPath: model.home.restartFile.path) { exit(75) }
     }
 }
 
@@ -101,7 +99,7 @@ if let i = args.firstIndex(of: "--auto") {
 } else if args.contains("--window") {
     locker = WindowLocker(content: content)
 } else {
-    locker = ScreenLock(content: content, watchdogPath: watchdog, restartMarker: home.restartFile, hang: args.contains("--hang"), log: home.log)
+    locker = ScreenLock(content: content, watchdogPath: watchdog, hang: args.contains("--hang"), log: home.log)
 }
 let model = AppModel(home: home, locker: locker)
 let delegate = AppDelegate(model: model)

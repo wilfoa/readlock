@@ -11,7 +11,6 @@ final class LockWindow: NSWindow {
 @MainActor final class ScreenLock: NSObject, Locker {
     let content: Reader
     let watchdogPath: String
-    let restartMarker: URL
     let hang: Bool
     let log: (String) -> Void
     private var main: LockWindow?
@@ -19,18 +18,15 @@ final class LockWindow: NSWindow {
     private var covered: [NSRect] = []
     private let watchdog = Watchdog()
     private var activity: NSObjectProtocol?
-    private var confirming = false
     private var timers: [Timer] = []
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
     private var finish: ((Verdict) -> Void)?
     private var engaged = false
-    private var restartCheck: DispatchWorkItem?
 
-    init(content: Reader, watchdogPath: String, restartMarker: URL, hang: Bool, log: @escaping (String) -> Void) {
+    init(content: Reader, watchdogPath: String, hang: Bool, log: @escaping (String) -> Void) {
         self.content = content
         self.watchdogPath = watchdogPath
-        self.restartMarker = restartMarker
         self.hang = hang
         self.log = log
     }
@@ -69,19 +65,7 @@ final class LockWindow: NSWindow {
 
     private func makeMainWindow(_ view: NSView) -> LockWindow {
         let w = coverWindow(NSScreen.screens.first?.frame ?? .zero)
-        let restart = NSButton(title: "Restart Mac", target: self, action: #selector(restartClicked))
-        restart.bezelStyle = .rounded
-        restart.translatesAutoresizingMaskIntoConstraints = false
-        let container = NSView()
-        view.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(view)
-        container.addSubview(restart)
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: container.leadingAnchor), view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            view.topAnchor.constraint(equalTo: container.topAnchor), view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            restart.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -26), restart.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16),
-        ])
-        w.contentView = container
+        w.contentView = view
         w.initialFirstResponder = view
         return w
     }
@@ -128,10 +112,10 @@ final class LockWindow: NSWindow {
                 }
             },
             center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { guard let self, self.engaged, !self.confirming else { return }; self.takeFocus() }
+                MainActor.assumeIsolated { guard let self, self.engaged else { return }; self.takeFocus() }
             },
             center.addObserver(forName: NSWindow.didResignKeyNotification, object: main, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { guard let self, self.engaged, !self.confirming else { return }; self.main?.makeKeyAndOrderFront(nil) }
+                MainActor.assumeIsolated { guard let self, self.engaged else { return }; self.main?.makeKeyAndOrderFront(nil) }
             },
         ]
         if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] press in
@@ -145,7 +129,7 @@ final class LockWindow: NSWindow {
             return MainActor.assumeIsolated { self?.handled(found) ?? false } ? nil : press
         }) { monitors.append(m) }
         every(0.5) { [weak self] in
-            guard let self, self.engaged, !self.confirming else { return }
+            guard let self, self.engaged else { return }
             if !NSApp.isActive { self.takeFocus() }
             if self.main?.isKeyWindow == false { self.main?.makeKeyAndOrderFront(nil) }
         }
@@ -191,52 +175,10 @@ final class LockWindow: NSWindow {
         monitors = []
     }
 
-    // MARK: Restart
-
-    @objc private func restartClicked() {
-        let alert = NSAlert()
-        alert.messageText = "Restart your Mac?"
-        alert.informativeText = "The lock lifts so other apps can ask about unsaved work. If the Mac hasn't restarted within a minute, the lock comes back."
-        alert.addButton(withTitle: "Restart")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.level = .screenSaver + 1
-        confirming = true                                   // let the alert keep the keyboard
-        let answer = alert.runModal()
-        confirming = false
-        guard answer == .alertFirstButtonReturn else { return main?.makeKeyAndOrderFront(nil) ?? () }
-        log("restart")
-        // If macOS quits ReadLock on the way to a restart that's then cancelled, the marker brings the lock back on relaunch.
-        if let data = try? JSONEncoder().encode(RestartMarker(boot: bootTime(), at: Date())) { try? data.write(to: restartMarker, options: .atomic) }
-        disengage()
-        content.hold(true)                                  // the time left waits, so the lock comes back where it left off
-        SystemLock.restart { [weak self] ok in
-            guard let self, !ok, self.finish != nil else { return }
-            self.log("restart refused, locking again")
-            Notifier.post("macOS didn't restart, so the lock is back.")
-            self.lockAgain()
-        }
-        let check = DispatchWorkItem { [weak self] in
-            guard let self, self.finish != nil else { return }
-            self.log("still up after restart, locking again")
-            self.lockAgain()
-        }
-        restartCheck = check
-        DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: check)
-    }
-
-    private func lockAgain() {
-        restartCheck?.cancel()
-        try? FileManager.default.removeItem(at: restartMarker)
-        if !engaged { engage() }
-        content.hold(false)
-    }
-
     // MARK: Ending
 
     private func release() {
         finish = nil
-        restartCheck?.cancel()
-        try? FileManager.default.removeItem(at: restartMarker)
         disengage()
         timers.forEach { $0.invalidate() }
         timers = []
@@ -252,7 +194,7 @@ final class LockWindow: NSWindow {
     }
 }
 
-/// A timer on the main thread that keeps firing while a menu or an alert is open.
+/// A timer on the main thread that keeps firing while a menu is open.
 @MainActor func mainTimer(every seconds: TimeInterval, repeats: Bool = true, _ body: @escaping @MainActor () -> Void) -> Timer {
     let t = Timer(timeInterval: seconds, repeats: repeats) { _ in MainActor.assumeIsolated { body() } }
     RunLoop.main.add(t, forMode: .common)

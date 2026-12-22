@@ -28,7 +28,6 @@ import ReadLockCore
     }
 
     var lockedFile: URL { home.lockedFile }
-    var restartFile: URL { home.restartFile }
 
     func start() throws {
         home.makeFolder()
@@ -64,30 +63,14 @@ import ReadLockCore
         unlink(home.socket)
     }
 
-    /// A lock the app didn't live to finish counts as skipped, not approved.
-    /// The exception is a restart that was cancelled after macOS quit ReadLock: then the lock comes back.
+    /// A lock the app didn't live to finish, because the Mac was turned off or ReadLock crashed, counts as skipped, not approved.
     func recover() {
-        let marker = (try? Data(contentsOf: restartFile)).flatMap { try? JSONDecoder().decode(RestartMarker.self, from: $0) }
-        try? FileManager.default.removeItem(at: restartFile)
         guard let data = try? Data(contentsOf: lockedFile), let readings = try? JSONDecoder().decode([Reading].self, from: data) else { return }
-        switch afterRelaunch(marker, boot: bootTime(), now: Date()) {
-        case .lockAgain(let wait):
-            log("restart cancelled, locking again in \(Int(wait)) s")
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.lockAgain(readings) }
-        case .skipped:
-            for r in readings {
-                history.record(path: r.path, text: r.text, outcome: .skipped)
-                log("skipped \(r.name)")
-            }
-            try? FileManager.default.removeItem(at: lockedFile)
+        for r in readings {
+            history.record(path: r.path, text: r.text, outcome: .skipped)
+            log("skipped \(r.name)")
         }
-    }
-
-    /// Queues the documents as a request nobody waits for, so an approval goes to the clipboard.
-    func lockAgain(_ readings: [Reading]) {
-        let request = Request(session: "restart", event: "Restart", documents: readings.map(\.path))
-        perform(coordinator.handle(.request(request), at: Date()))
-        perform(coordinator.handle(.disconnected(request.id), at: Date()))
+        try? FileManager.default.removeItem(at: lockedFile)
     }
 
     func handle(_ event: ServerEvent) {
@@ -218,11 +201,13 @@ import ReadLockCore
 
     func pause() {
         pausedUntil = Date().addingTimeInterval(3600)
+        log("paused for an hour")
         perform(coordinator.handle(.paused, at: Date()))
     }
 
     func resume() {
         pausedUntil = nil
+        log("resumed")
         perform(coordinator.handle(.resumed, at: Date()))
     }
 

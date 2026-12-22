@@ -1,6 +1,6 @@
 import AppKit
 
-/// macOS's own screen lock and restart.
+/// macOS's own screen lock.
 enum SystemLock {
     typealias LockFunction = @convention(c) () -> Int32
 
@@ -32,19 +32,5 @@ enum SystemLock {
         if text.contains("immediate") { return true }
         if text.contains("screenlock delay") || text.contains("off") { return false }
         return nil
-    }
-
-    /// Asks macOS to restart, as the Apple menu's Restart does after its dialog: apps can still ask about unsaved work.
-    /// `done` gets whether macOS took the request.
-    @MainActor static func restart(done: @escaping @MainActor (Bool) -> Void) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        p.arguments = ["-e", "tell application \"loginwindow\" to «event aevtrest»"]   // kAERestart
-        p.terminationHandler = { ended in
-            // An error exit means macOS refused. Being killed means the restart is under way.
-            let ok = !(ended.terminationReason == .exit && ended.terminationStatus != 0)
-            Task { @MainActor in done(ok) }
-        }
-        if (try? p.run()) == nil { done(false) }
     }
 }

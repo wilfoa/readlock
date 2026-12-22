@@ -151,36 +151,6 @@ class App(unittest.TestCase):
         self.assertIn("alive", r.stdout)
         self.assertIn("watchdog gone", r.stdout)
 
-    def boot(self):
-        return int(re.search(r"sec = (\d+)", subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True).stdout).group(1))
-
-    def restart_marker(self, boot, seconds_ago=0):
-        # Swift's Date counts from 2001, 978307200 seconds after 1970.
-        (self.home / "restarting.json").write_text(json.dumps({"boot": boot, "at": time.time() - 978307200 - seconds_ago}))
-
-    def leftover_lock(self, boot, seconds_ago):
-        (self.home / "locked.json").write_text(json.dumps([{"path": str(self.doc), "text": self.doc.read_text()}]))
-        self.restart_marker(boot, seconds_ago)
-
-    def test_a_cancelled_restart_locks_again(self):
-        self.leftover_lock(self.boot(), 59)
-        self.start_app("approved", 1)
-        self.wait_for_log("finished approved", 15)
-        self.assertIn("locking again", self.log())
-        self.assertNotIn("skipped", self.log())
-
-    def test_a_restart_that_happened_counts_as_skipped(self):
-        self.leftover_lock(self.boot() - 1000, 90)
-        self.start_app()
-        self.wait_for_log("skipped x-design.md", 5)
-        self.assertNotIn("locking again", self.log())
-
-    def test_quitting_for_a_restart_asks_launchd_to_start_it_again(self):
-        p = self.start_app("approved", 30)
-        self.restart_marker(self.boot())
-        p.send_signal(signal.SIGTERM)
-        self.assertEqual(p.wait(timeout=5), 75)
-
     def busy(self):
         return subprocess.run([str(APP), "--busy"], env=self.env, capture_output=True, text=True, timeout=10).stdout.strip()
 
@@ -232,6 +202,9 @@ class App(unittest.TestCase):
         self.assertEqual(c["before"]["update"], "function")
         self.assertTrue(c["before"]["closeOff"])
         self.assertFalse(c["before"]["approve"])          # over 300 words
+        self.assertIn("hold the power button until the Mac turns off", c["before"]["exit"])
+        self.assertIn("Unsaved work", c["before"]["exit"])
+        self.assertEqual(c["after"]["exit"], "")           # you can just close it now
         self.assertEqual(c["early"], [])                   # the page can't end the lock before time is up
         self.assertEqual(c["urlAfterNavigating"], "about:blank")
         self.assertFalse(c["after"]["closeOff"])

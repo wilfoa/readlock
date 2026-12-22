@@ -24,6 +24,7 @@ function update(left, total, paused) {
     $('#cl').textContent = 'You can go';
     $('#note').textContent = 'Whether you read it is between you and the document.';
     document.querySelectorAll('#close, #approve').forEach(b => { b.disabled = false; });
+    $('#exit').textContent = '';
     $('#live').textContent = 'Time is up. You can close.';
   }
 }
@@ -104,6 +105,7 @@ function drawPassed() {
   t.addEventListener('input', () => { go.textContent = t.value.trim() ? 'Send to Claude' : 'Approve'; });
   sheet(el('h1', 'All right. You know what you\'re approving.'), ask, t, row(go));
   $('#approve')?.remove();
+  $('#exit').textContent = '';
   $('#close').disabled = false; $('#cl').textContent = 'You can go';
 }
 

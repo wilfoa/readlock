@@ -11,8 +11,7 @@ Debug builds only: every lock ends by itself after at most 120 seconds, and at o
 | 5 | Stop the watchdog during a lock (`kill` its pid) | The lock ends at once | |
 | 6 | Record audio in QuickTime Player while a document waits to lock | The menu says "Waiting: microphone in use", and nothing locks until the recording stops | Worked, 2026-12-22 |
 | 7 | VoiceOver (Cmd-F5) while locked, after turning off its welcome window | VoiceOver starts and reads the lock | Worked, 2026-12-22; the time left is read when you move to it |
-| 8 | Restart Mac, with an unsaved TextEdit window open | TextEdit asks about saving. Cancel it: the lock returns about a minute after the click, even though macOS may have quit ReadLock | |
-| 8a | Restart Mac, and the confirm alert, using only the keyboard | Tab and Return answer the alert; nothing takes the keyboard from it | |
+| 8 | Hold the power button during a lock | The Mac turns off. Afterwards the document counts as skipped and doesn't lock again until it changes | Turned off and counted as skipped, 2026-12-22 |
 | 9 | A lock waiting for a real call to end | It locks once the call ends | |
 | 9a | Music playing through AirPods or a headset, no call | The menu says "Ready", not "microphone in use" | |
 | 9b | Let the display sleep for a minute during a lock, then wake it | The lock is still there, and the timer didn't run while the display slept | |

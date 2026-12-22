@@ -20,6 +20,10 @@ import AppKit
         for i in [pause, settings, quit] { i.target = self }
         [state, today, .separator(), pause, settings, .separator(), quit].forEach(menu.addItem)
         item.menu = menu
+        #if DEBUG
+        // Tests run several copies at once, and a click meant for the real ReadLock could pause one of them.
+        if ProcessInfo.processInfo.environment["READLOCK_NOTIFY_LOG"] != nil { item.isVisible = false }
+        #endif
     }
 
     /// Called every second, so it only touches the menu when something changed.

@@ -36,7 +36,6 @@ None of these choices has been tested. **Not tested yet:**
 - A second display: only one was connected during every escape attempt.
 - Cmd-H and Cmd-Q: no press of either is on record.
 - VoiceOver on a Mac where it's already set up.
-- Restarting from the lock.
 
 Also check round 1: 3 of the 4 decisions where the document gives no reason were judged unfair. That may only reflect the judging page, which showed nothing else about them. If it holds up, leave those decisions out or ask them only in round 3.
 
@@ -61,7 +60,7 @@ Also check round 1: 3 of the 4 decisions where the document gives no reason were
 2. The Mac locks on every display. You choose **Play** or **Just read**.
 3. When you're done, the Mac unlocks. If you played, Claude gets an approval or a list of fixes. If you just read, you answer Claude yourself.
 
-The only other way out is restarting the Mac.
+The only other way out is holding the power button until the Mac turns off. The lock says so. (Amir, 2026-12-22)
 
 The screens follow the approved clickable mock, kept next to this file as `2026-12-20-readlock-mock.html`. Where the two differ, this document wins. The mock has no penalties, and its round 2 is still true or false.
 
@@ -135,7 +134,7 @@ It does not lock when: **(call)**
 - The microphone or camera is in use. The lock waits until the call ends.
 - The session has no person in it, such as `claude -p` or a scheduled run.
 - A ralph-loop is running in that session, or it has a scheduled wakeup, such as `/loop`. **(call, approved with the build plan)**
-- You escaped this version by restarting. It counts as skipped, not approved.
+- You escaped this version by turning the Mac off. It counts as skipped, not approved.
 
 If several sessions finish documents together, they queue, with five minutes between locks. If one turn produces several documents, that's one lock: you review them one after another, and Claude gets all the verdicts together. **(call)**
 
@@ -172,7 +171,7 @@ Four parts. **(call)**
 
 Full-screen windows on every display, using the AppKit presentation options that disable the Dock, menu bar, app switching, force quit, hiding and screen corners. They apply only while the app is active, so it must take focus back if it loses it. Plain `activate()` worked within half a second in only 1 of 10 tries. The fallback, `activate(ignoringOtherApps: true)`, worked in the other nine, but Apple plans to deprecate it. If the app crashes, macOS lifts the lock by itself.
 
-A "Restart Mac" button asks for confirmation, then restarts normally. The lock lifts so you can answer other apps' save prompts. If the Mac hasn't restarted within a minute, for example because an app cancelled it, the lock returns where it left off. **(call)** 
+There is no restart button. The first version had one, but it did nothing in real use, so Amir had it removed. The lock says to hold the power button instead, and that unsaved work in other apps is lost. (Amir, 2026-12-22)
 macOS's own screen lock, VoiceOver and other accessibility features must keep working:
 
 - **Screen lock.** macOS ignores Ctrl-Cmd-Q while ReadLock's lock is up, but the shortcut reaches the app. ReadLock catches it and locks the Mac with macOS's own lock function, `SACLockScreenImmediate`. It's undocumented, so if it's missing ReadLock puts the display to sleep instead. That only locks if macOS asks for a password immediately, as Amir's Mac does, so ReadLock checks that setting and warns you if it's off. **(call, approved with the build plan)**
