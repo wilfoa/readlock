@@ -59,11 +59,16 @@ public func gate(_ input: HookInput, entrypoint: String?, noted: [String], ralph
 /// What the hook prints for Claude Code. Nothing when there's no verdict, so the turn ends or the question shows as usual.
 public func hookOutput(event: String, verdict: Verdict, documents: [String]) -> String? {
     guard verdict == .approved else { return nil }
-    let message = "The user reviewed \(listed(documents)) in ReadLock and approved. Take your normal next step. If it needs a decision from them, ask."
+    let message = approvalMessage(documents)
     let object: [String: Any] = event == "Stop"
         ? ["decision": "block", "reason": message]
         : ["hookSpecificOutput": ["hookEventName": event, "additionalContext": message]]
     return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) }
+}
+
+/// What Claude is told after an approval. Also what goes to the clipboard when Claude stopped waiting.
+public func approvalMessage(_ documents: [String]) -> String {
+    "The user reviewed \(listed(documents)) in ReadLock and approved. Take your normal next step. If it needs a decision from them, ask."
 }
 
 func listed(_ items: [String]) -> String {

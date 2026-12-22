@@ -1,0 +1,137 @@
+import Foundation
+import Testing
+@testable import ReadLockCore
+
+@Suite struct CoordinatorTests {
+    var c: Coordinator
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)   // 2027-01-15 08:00 UTC
+    let a = Request(session: "s1", event: "Stop", documents: ["/r/a-plan.md"])
+    let b = Request(session: "s2", event: "Stop", documents: ["/r/b-plan.md"])
+
+    init() {
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        c = Coordinator(settings: Settings(), calendar: utc)
+    }
+
+    func at(_ seconds: Double) -> Date { t0.addingTimeInterval(seconds) }
+    func job(_ actions: [Action]) -> Job? {
+        for case .warn(let j) in actions { return j }
+        for case .lock(let j) in actions { return j }
+        return nil
+    }
+    func locks(_ actions: [Action]) -> Bool { actions.contains { if case .lock = $0 { true } else { false } } }
+    func warns(_ actions: [Action]) -> Bool { actions.contains { if case .warn = $0 { true } else { false } } }
+
+    @Test mutating func aRequestWarnsAtOnceAndLocks10SecondsLater() {
+        let first = c.handle(.request(a), at: at(0))
+        #expect(warns(first))
+        #expect(job(first)?.documents == a.documents)
+        #expect(c.handle(.tick, at: at(9.9)) == [])
+        #expect(locks(c.handle(.tick, at: at(10))))
+    }
+
+    @Test mutating func duringACallNothingHappensUntilItEnds() {
+        #expect(c.handle(.callStarted, at: at(0)) == [])
+        #expect(c.handle(.request(a), at: at(1)) == [])
+        #expect(c.handle(.tick, at: at(60)) == [])
+        #expect(warns(c.handle(.callEnded, at: at(61))))
+        #expect(locks(c.handle(.tick, at: at(71))))
+    }
+
+    @Test mutating func aCallDuringTheWarningCancelsItAndTheLockWaits() {
+        _ = c.handle(.request(a), at: at(0))
+        #expect(c.handle(.callStarted, at: at(5)) == [.cancelWarning])
+        #expect(c.handle(.tick, at: at(20)) == [])
+        #expect(warns(c.handle(.callEnded, at: at(30))))
+        #expect(locks(c.handle(.tick, at: at(40))))
+    }
+
+    @Test mutating func aCallDuringTheLockDoesntEndIt() {
+        _ = c.handle(.request(a), at: at(0)); _ = c.handle(.tick, at: at(10))
+        #expect(c.handle(.callStarted, at: at(20)) == [])
+    }
+
+    @Test mutating func aSecondSessionsJobLocks5MinutesAfterTheFirstUnlocks() throws {
+        _ = c.handle(.request(a), at: at(0))
+        let first = try #require(job(c.handle(.tick, at: at(10))))
+        #expect(c.handle(.request(b), at: at(20)) == [])
+        #expect(c.handle(.finished(first, .approved), at: at(100)) == [.reply(a.id, .approved)])
+        #expect(c.handle(.tick, at: at(399)) == [])
+        let second = c.handle(.tick, at: at(400))
+        #expect(warns(second) && job(second)?.documents == b.documents)
+        #expect(locks(c.handle(.tick, at: at(410))))
+    }
+
+    @Test mutating func after60LockedMinutesARequestOnlyNotifies() throws {
+        _ = c.handle(.request(a), at: at(0))
+        let first = try #require(job(c.handle(.tick, at: at(10))))
+        _ = c.handle(.finished(first, .none), at: at(10 + 3600))
+        let late = c.handle(.request(b), at: at(4000))
+        #expect(late.contains(.reply(b.id, .none)))
+        #expect(late.contains { if case .notify(let m) = $0 { m.contains("b-plan.md") } else { false } })
+        #expect(!warns(late))
+    }
+
+    @Test mutating func theLimitStartsAgainAtMidnight() throws {
+        _ = c.handle(.request(a), at: at(0))
+        let first = try #require(job(c.handle(.tick, at: at(10))))
+        _ = c.handle(.finished(first, .none), at: at(10 + 3600))
+        #expect(warns(c.handle(.request(b), at: at(16 * 3600 + 1))))    // 00:00:01 the next day
+    }
+
+    @Test mutating func aStartedLockAlwaysFinishes() throws {
+        _ = c.handle(.request(a), at: at(0)); _ = c.handle(.tick, at: at(10))
+        #expect(c.handle(.tick, at: at(10 + 2 * 3600)) == [])
+        #expect(c.handle(.request(b), at: at(10 + 2 * 3600)) == [.notify("ReadLock's 60 minutes for today are used up, so b-plan.md wasn't locked."), .reply(b.id, .none)])
+    }
+
+    @Test mutating func aRequestThatLeavesWhileWaitingStillLocksAndTheVerdictIsCopied() throws {
+        _ = c.handle(.request(a), at: at(0))
+        #expect(c.handle(.disconnected(a.id), at: at(3)) == [])
+        let locked = try #require(job(c.handle(.tick, at: at(10))))
+        #expect(c.handle(.finished(locked, .approved), at: at(60)) == [.copy(approvalMessage(a.documents))])
+    }
+
+    @Test mutating func leavingDuringTheLockDoesntEndIt() throws {
+        _ = c.handle(.request(a), at: at(0))
+        let locked = try #require(job(c.handle(.tick, at: at(10))))
+        #expect(c.handle(.disconnected(a.id), at: at(20)) == [])
+        #expect(c.handle(.tick, at: at(30)) == [])
+        #expect(c.handle(.finished(locked, .approved), at: at(60)) == [.copy(approvalMessage(a.documents))])
+    }
+
+    @Test mutating func noVerdictCopiesNothing() throws {
+        _ = c.handle(.request(a), at: at(0)); _ = c.handle(.disconnected(a.id), at: at(1))
+        let locked = try #require(job(c.handle(.tick, at: at(10))))
+        #expect(c.handle(.finished(locked, .none), at: at(60)) == [])
+    }
+
+    @Test mutating func theSameDocumentsJoinTheWaitingJob() throws {
+        let again = Request(session: "s1", event: "Stop", documents: a.documents)
+        _ = c.handle(.request(a), at: at(0)); _ = c.handle(.disconnected(a.id), at: at(2))
+        #expect(c.handle(.request(again), at: at(4)) == [])
+        let locked = try #require(job(c.handle(.tick, at: at(10))))
+        #expect(locked.requests == [a.id, again.id])
+        #expect(c.handle(.finished(locked, .approved), at: at(60)) == [.reply(again.id, .approved)])
+    }
+
+    @Test mutating func theSameDocumentsJoinALockThatsUp() throws {
+        _ = c.handle(.request(a), at: at(0))
+        let locked = try #require(job(c.handle(.tick, at: at(10))))
+        let again = Request(session: "s1", event: "Stop", documents: a.documents)
+        #expect(c.handle(.request(again), at: at(20)) == [])
+        #expect(c.handle(.finished(locked, .approved), at: at(60)) == [.reply(a.id, .approved), .reply(again.id, .approved)])
+    }
+
+    @Test mutating func whilePausedEveryRequestGetsNoneAtOnce() {
+        #expect(c.handle(.paused, at: at(0)) == [])
+        #expect(c.handle(.request(a), at: at(1)) == [.reply(a.id, .none)])
+        _ = c.handle(.resumed, at: at(2))
+        #expect(warns(c.handle(.request(b), at: at(3))))
+    }
+
+    @Test mutating func pausingDropsWhatsWaiting() {
+        _ = c.handle(.request(a), at: at(0))
+        #expect(c.handle(.paused, at: at(1)) == [.cancelWarning, .reply(a.id, .none)])
+    }
+}

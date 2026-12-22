@@ -1,0 +1,128 @@
+import Foundation
+
+/// One lock: the documents to review, and every request waiting for that verdict.
+public struct Job: Equatable, Sendable {
+    public let id: UUID
+    public var requests: [UUID]
+    public let documents: [String]
+}
+
+public enum Event: Sendable {
+    case request(Request), disconnected(UUID), callStarted, callEnded, tick, finished(Job, Verdict), paused, resumed
+}
+
+public enum Action: Equatable, Sendable {
+    case warn(Job), cancelWarning, lock(Job), notify(String), reply(UUID, Verdict), copy(String)
+}
+
+/// Decides when to warn and lock. Holds no clock of its own: every event says what time it is.
+public struct Coordinator: Sendable {
+    let settings: Settings
+    let calendar: Calendar
+    var queue: [Job] = []
+    var warning: (job: Job, until: Date)?
+    var locked: (job: Job, since: Date)?
+    var left: Set<UUID> = []
+    var inCall = false
+    var paused = false
+    var lastUnlock: Date?
+    var day: Date?
+    var lockedToday: TimeInterval = 0
+
+    public init(settings: Settings, calendar: Calendar = .current) {
+        self.settings = settings
+        self.calendar = calendar
+    }
+
+    public var isLocked: Bool { locked != nil }
+
+    public mutating func handle(_ event: Event, at now: Date) -> [Action] {
+        rollDay(now)
+        switch event {
+        case .request(let r):
+            if paused { return [.reply(r.id, .none)] }
+            if join(r) { return [] }
+            if usedUp(now) { return [.notify(usedUpMessage(r.documents)), .reply(r.id, .none)] }
+            queue.append(Job(id: UUID(), requests: [r.id], documents: r.documents))
+            return advance(now)
+        case .disconnected(let id):
+            left.insert(id)
+            return []
+        case .callStarted:
+            inCall = true
+            guard let w = warning else { return [] }
+            warning = nil
+            queue.insert(w.job, at: 0)
+            return [.cancelWarning]
+        case .callEnded:
+            inCall = false
+            return advance(now)
+        case .tick:
+            if let w = warning, now >= w.until {
+                warning = nil
+                locked = (w.job, now)
+                return [.lock(w.job)]
+            }
+            return advance(now)
+        case .finished(let finished, let verdict):
+            guard let l = locked, l.job.id == finished.id else { return [] }
+            locked = nil
+            lockedToday += now.timeIntervalSince(l.since)
+            lastUnlock = now
+            return answer(l.job, verdict) + advance(now)
+        case .paused:
+            paused = true
+            var actions: [Action] = []
+            if let w = warning { warning = nil; queue.insert(w.job, at: 0); actions.append(.cancelWarning) }
+            for job in queue { actions += job.requests.filter { !left.contains($0) }.map { .reply($0, .none) } }
+            queue = []
+            return actions
+        case .resumed:
+            paused = false
+            return advance(now)
+        }
+    }
+
+    /// The same documents again join the job already waiting for them, or the lock that's up.
+    mutating func join(_ r: Request) -> Bool {
+        let docs = Set(r.documents)
+        if let l = locked, Set(l.job.documents) == docs { locked?.job.requests.append(r.id); return true }
+        if let w = warning, Set(w.job.documents) == docs { warning?.job.requests.append(r.id); return true }
+        if let i = queue.firstIndex(where: { Set($0.documents) == docs }) { queue[i].requests.append(r.id); return true }
+        return false
+    }
+
+    mutating func advance(_ now: Date) -> [Action] {
+        guard locked == nil, warning == nil, !inCall, !paused, !queue.isEmpty else { return [] }
+        if usedUp(now) {
+            let dropped = queue; queue = []
+            return dropped.flatMap { job in [.notify(usedUpMessage(job.documents))] + job.requests.filter { !left.contains($0) }.map { .reply($0, .none) } }
+        }
+        if let last = lastUnlock, now < last.addingTimeInterval(settings.minutesBetweenLocks * 60) { return [] }
+        let job = queue.removeFirst()
+        warning = (job, now.addingTimeInterval(settings.warningSeconds))
+        return [.warn(job)]
+    }
+
+    /// Requests still waiting get the verdict. If none is left to hear an approval, it goes to the clipboard.
+    func answer(_ job: Job, _ verdict: Verdict) -> [Action] {
+        let waiting = job.requests.filter { !left.contains($0) }
+        if waiting.isEmpty { return verdict == .approved ? [.copy(approvalMessage(job.documents))] : [] }
+        return waiting.map { .reply($0, verdict) }
+    }
+
+    /// Counts the lock that's up, so a long one uses up the day too.
+    func usedUp(_ now: Date) -> Bool {
+        lockedToday + (locked.map { now.timeIntervalSince($0.since) } ?? 0) >= settings.dailyMinutes * 60
+    }
+
+    mutating func rollDay(_ now: Date) {
+        let today = calendar.startOfDay(for: now)
+        if day != today { day = today; lockedToday = 0 }
+    }
+
+    func usedUpMessage(_ documents: [String]) -> String {
+        let names = listed(documents.map { URL(fileURLWithPath: $0).lastPathComponent })
+        return "ReadLock's \(Int(settings.dailyMinutes)) minutes for today are used up, so \(names) wasn't locked."
+    }
+}
