@@ -54,7 +54,7 @@ set prompt "Write x-design.md containing the single word draft, then stop. Only 
 spawn claude $prompt --plugin-dir $root/plugin --strict-mcp-config --permission-mode bypassPermissions --tools "Write" --model sonnet
 
 wait_until "the hook to ask the app" 180 {[file exists $dir/requests]}
-say asked [regexp {"event":\s*"Stop".*x-design\.md} [slurp $dir/requests]]
+set r [slurp $dir/requests]; say asked [expr {[regexp {"event":\s*"Stop"} $r] && [string match *x-design.md* $r]}]
 if {$scenario eq "kill"} {
   hold_for 3; exec kill $app; say app killed
   wait_until "the warning" 30 {[file exists $dir/notified]}
