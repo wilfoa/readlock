@@ -1,0 +1,39 @@
+{
+  "description": "ReadLock: note specs and plans as Claude writes them, and lock the Mac when Claude finishes or asks you something.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "H=\"${READLOCK_HELPER:-$HOME/Applications/ReadLock.app/Contents/MacOS/readlock}\"; [ -x \"$H\" ] && exec \"$H\" hook; exit 0",
+            "timeout": 86400
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "H=\"${READLOCK_HELPER:-$HOME/Applications/ReadLock.app/Contents/MacOS/readlock}\"; [ -x \"$H\" ] && exec \"$H\" hook; exit 0",
+            "timeout": 86400
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "H=\"${READLOCK_HELPER:-$HOME/Applications/ReadLock.app/Contents/MacOS/readlock}\"; [ -x \"$H\" ] && exec \"$H\" hook; exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}

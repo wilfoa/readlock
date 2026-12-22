@@ -1,0 +1,5 @@
+{
+  "name": "readlock",
+  "version": "0.1.0",
+  "description": "Locks your Mac with a new spec or plan on screen until you've read it. Needs the ReadLock app."
+}

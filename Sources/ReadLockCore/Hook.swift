@@ -1,0 +1,96 @@
+import Foundation
+
+/// The fields of a Claude Code hook event that ReadLock uses. Only the session and the event are always there.
+public struct HookInput: Decodable, Sendable {
+    public struct Task: Decodable, Sendable { public let type: String? }
+    public struct Cron: Decodable, Sendable { public let id: String? }
+    public struct ToolInput: Decodable, Sendable {
+        public let file_path: String?
+        public let notebook_path: String?
+        public let command: String?
+    }
+    public let session_id: String
+    public let hook_event_name: String
+    public let cwd: String?
+    public let stop_hook_active: Bool?
+    public let background_tasks: [Task]?
+    public let session_crons: [Cron]?
+    public let agent_id: String?
+    public let tool_name: String?
+    public let tool_input: ToolInput?
+    public let duration_ms: Double?
+}
+
+public struct Request: Codable, Equatable, Sendable {
+    public let id: UUID
+    public let session: String
+    public let event: String
+    public let documents: [String]
+    public init(id: UUID = UUID(), session: String, event: String, documents: [String]) {
+        self.id = id; self.session = session; self.event = event; self.documents = documents
+    }
+}
+
+public enum Verdict: String, Codable, Sendable { case none, approved }
+
+public struct Response: Codable, Equatable, Sendable {
+    public let id: UUID
+    public let verdict: Verdict
+    public init(id: UUID, verdict: Verdict) { self.id = id; self.verdict = verdict }
+}
+
+public enum Gate: Equatable, Sendable { case pass, ask(documents: [String]) }
+
+/// Background shells, such as a dev server, would otherwise keep a session from ever locking.
+let backgroundThatDoesntHold: Set<String> = ["shell", "monitor"]
+
+/// Whether this moment should ask the app about the noted documents.
+/// `ralphSession` is the session a ralph-loop state file names: empty means every session.
+public func gate(_ input: HookInput, entrypoint: String?, noted: [String], ralphSession: String?) -> Gate {
+    if entrypoint?.hasPrefix("sdk") == true { return .pass }        // claude -p and the Agent SDK have no person in them
+    if input.agent_id != nil { return .pass }
+    if noted.isEmpty { return .pass }
+    if input.background_tasks?.contains(where: { !backgroundThatDoesntHold.contains($0.type ?? "") }) == true { return .pass }
+    if input.session_crons?.isEmpty == false { return .pass }
+    if let ralphSession, ralphSession.isEmpty || ralphSession == input.session_id { return .pass }
+    return .ask(documents: noted)
+}
+
+/// What the hook prints for Claude Code. Nothing when there's no verdict, so the turn ends or the question shows as usual.
+public func hookOutput(event: String, verdict: Verdict, documents: [String]) -> String? {
+    guard verdict == .approved else { return nil }
+    let message = "The user reviewed \(listed(documents)) in ReadLock and approved. Take your normal next step. If it needs a decision from them, ask."
+    let object: [String: Any] = event == "Stop"
+        ? ["decision": "block", "reason": message]
+        : ["hookSpecificOutput": ["hookEventName": event, "additionalContext": message]]
+    return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) }
+}
+
+func listed(_ items: [String]) -> String {
+    items.count < 2 ? items.joined() : items.dropLast().joined(separator: ", ") + " and " + items[items.count - 1]
+}
+
+/// The session a ralph-loop state file belongs to. An empty string means an old file without one, which covers every session.
+public func ralphLoopSession(_ stateFile: String) -> String {
+    let lines = stateFile.split(separator: "\n", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+    guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") else { return "" }
+    for line in lines[1..<end] where line.hasPrefix("session_id:") {
+        return line.dropFirst("session_id:".count).trimmingCharacters(in: .whitespaces)
+    }
+    return ""
+}
+
+/// Markdown paths named in a shell command, made absolute. Best effort: paths with spaces aren't found.
+public func markdownPaths(in command: String, cwd: String) -> [String] {
+    var found: [String] = []
+    for token in command.split(whereSeparator: { " \t\n;|&<>()`'\"".contains($0) }) {
+        let word = token.split(separator: "=").last.map(String.init) ?? ""
+        guard word.lowercased().hasSuffix(".md") else { continue }
+        let path = word.hasPrefix("/") ? word
+            : word.hasPrefix("~/") ? NSHomeDirectory() + word.dropFirst()
+            : cwd + "/" + word
+        let standard = URL(fileURLWithPath: path).standardizedFileURL.path
+        if !found.contains(standard) { found.append(standard) }
+    }
+    return found
+}

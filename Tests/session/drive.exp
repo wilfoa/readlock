@@ -1,0 +1,73 @@
+#!/usr/bin/expect -f
+# usage: drive.exp <empty test folder> <approved|none|kill>
+# Drives a real interactive Claude Code session with the ReadLock plugin against fake_app.py.
+# approved and none: the app answers after 20 seconds. kill: the app is killed while the hook waits.
+# Prints one "key=value" line per finding.
+set dir [file normalize [lindex $argv 0]]; set scenario [lindex $argv 1]
+set here [file dirname [file normalize [info script]]]; set root [file dirname [file dirname $here]]
+log_user 0
+if {$argc != 2 || $scenario ni {approved none kill}} { puts "usage: drive.exp <empty test folder> <approved|none|kill>"; exit 2 }
+file mkdir $dir
+if {[llength [glob -nocomplain -directory $dir *]]} { puts "error=$dir isn't empty"; exit 2 }
+file mkdir $dir/work
+set h [open $dir/settings.json w]; puts $h {{"excludedFolders": [], "excludedPrefixes": []}}; close $h
+log_file -noappend $dir/screen.log
+foreach v [array names env] { if {[regexp {^(CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|SESSION.*|SSE_PORT|CHILD.*|AGENT.*))$} $v]} { unset env($v) } }
+set env(READLOCK_HOME) $dir; set env(READLOCK_HELPER) $root/.build/debug/readlock; set env(READLOCK_NOTIFY_LOG) $dir/notified
+set stty_init "rows 50 columns 160"
+set trusted 0
+
+proc say {k v} { puts "$k=$v"; flush stdout }
+proc slurp {f} { if {![file exists $f]} { return "" }; set h [open $f]; set t [read $h]; close $h; return $t }
+proc finish {code} {
+  global app
+  catch { exec kill [exp_pid] }; catch { exec kill $app }
+  exit $code
+}
+proc pump {} {
+  global trusted
+  set timeout 1
+  expect {
+    -re {trust.{0,12}this.{0,12}folder} { if {!$trusted} { set trusted 1; after 1000; send "\r" }; exp_continue -continue_timer }
+    -re {.+} { exp_continue -continue_timer }
+    timeout {}
+    eof { say error "session ended early"; finish 1 }
+  }
+}
+proc hold_for {s} { set end [expr {[clock seconds] + $s}]; while {[clock seconds] < $end} { pump } }
+proc wait_until {what limit cond} {
+  set end [expr {[clock seconds] + $limit}]
+  while {![uplevel #0 [list expr $cond]]} {
+    if {[clock seconds] > $end} { say error "timed out waiting for $what"; finish 1 }
+    pump
+  }
+}
+
+set verdict [expr {$scenario eq "approved" ? "approved" : "none"}]
+set delay [expr {$scenario eq "kill" ? 600 : 20}]
+set app [exec python3 $here/fake_app.py $dir/readlock.sock $verdict $delay $dir/requests > $dir/app.log 2>@1 &]
+set end [expr {[clock seconds] + 10}]
+while {![file exists $dir/readlock.sock] && [clock seconds] < $end} { after 100 }
+
+cd $dir/work
+set prompt "Write x-design.md containing the single word draft, then stop. Only if a hook later tells you the user approved it, also write approved.txt containing yes."
+spawn claude $prompt --plugin-dir $root/plugin --strict-mcp-config --permission-mode bypassPermissions --tools "Write" --model sonnet
+
+wait_until "the hook to ask the app" 180 {[file exists $dir/requests]}
+say asked [regexp {"event":\s*"Stop".*x-design\.md} [slurp $dir/requests]]
+if {$scenario eq "kill"} {
+  hold_for 3; exec kill $app; say app killed
+  wait_until "the warning" 30 {[file exists $dir/notified]}
+  say warned [string trim [slurp $dir/notified]]
+} elseif {$scenario eq "approved"} {
+  wait_until "Claude to continue" 120 {[file exists $dir/work/approved.txt]}
+  say continued 1
+} else {
+  hold_for 35
+  say continued [file exists $dir/work/approved.txt]
+}
+send "Write second.md containing the single word hi."; after 1000; send "\r"
+wait_until "the next prompt" 120 {[file exists $dir/work/second.md]}
+say new_prompt_ran 1
+say requests [llength [split [string trim [slurp $dir/requests]] "\n"]]
+finish 0
