@@ -74,6 +74,8 @@ The screens follow the approved clickable mock, kept next to this file as `2026-
 
 ### Play
 
+> Proposed replacement: `2026-12-22-quiz-me-design.md`. Don't build this section.
+
 **Round 1, your picks.** The document is hidden. You see your own request, quoted, and three to five decisions the document made for you. You choose what you'd have picked, or "Don't care".
 
 **Round 2, find the line.** The document is open beside one question at a time, and you click the passage that answers it: a paragraph, a list item or a table row. The questions cover what, why, changes and risks. There are six, plus one for each 1,000 words past 2,000, up to ten. **(call)**
