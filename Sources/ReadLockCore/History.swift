@@ -47,8 +47,10 @@ public final class History {
         guard let last = entries[key(path)] else { return .full }
         if last.text == text { return .none }
         let (words, edited) = changes(from: passages(in: last.text), to: passages(in: text))
+        // You asked for changes, so see what came of it, even if text was only removed or moved.
+        if last.outcome == .changes { return edited.isEmpty ? .full : .changes(passages: edited) }
         if words == 0 { return .none }
-        if last.outcome != .changes, words < reviewWords { return .notify(changedWords: words) }
+        if words < reviewWords { return .notify(changedWords: words) }
         return edited.isEmpty ? .removed(words: words) : .changes(passages: edited)
     }
 

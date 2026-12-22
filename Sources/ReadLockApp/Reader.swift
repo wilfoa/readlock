@@ -88,7 +88,7 @@ import WebKit
         timer?.invalidate()
         timer = nil
         page = ""
-        quiz?.cancel()
+        quiz?.onChange = {}
         quiz = nil
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "readlock")
         web = nil
@@ -112,8 +112,8 @@ import WebKit
     }
 
     private func showQuiz() {
-        guard loaded else { return }
-        web?.evaluateJavaScript("quiz(\(quiz?.pageState ?? "{\"phase\":\"off\"}"))")
+        guard loaded, let quiz else { return }
+        web?.evaluateJavaScript("quiz(\(quiz.pageState))")
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {

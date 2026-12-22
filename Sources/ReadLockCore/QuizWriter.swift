@@ -28,7 +28,7 @@ public struct QuizWriter: Sendable {
     ]
 
     struct Raw: Decodable { let text: String, options: [String], right: Int, why: String, mistakes: [String], quotes: [String] }
-    struct RawPoint: Decodable { let point: String, kind: String, first: Raw, second: Raw }
+    struct RawPoint: Decodable { let point: String, first: Raw, second: Raw }
     struct Batch: Decodable { let points: [RawPoint] }
     struct Answers: Decodable { struct Answer: Decodable { let choice: Int, problem: String }; let answers: [Answer] }
     struct Odds: Decodable { let percent: [Double] }
@@ -40,7 +40,7 @@ public struct QuizWriter: Sendable {
                     let name = String(kind.prefix { $0 != ":" })
                     do {
                         let points = try await self.batch(readings, count: 2, kinds: "- " + kind)
-                        let kept = try await self.check(points, readings).filter { $0.questions.count == 2 }
+                        let kept = try await self.check(points, readings, each: 2, rate: true)
                         self.note("\(name): \(kept.count) of \(points.count) points kept")
                         return kept
                     } catch { self.note("\(name): \(reason(error))"); return [] }
@@ -49,7 +49,7 @@ public struct QuizWriter: Sendable {
             return await group.reduce(into: []) { $0 += $1 }
         }
         try Task.checkCancellation()
-        guard !sound.isEmpty else { throw NoQuestions(why: "no usable questions") }
+        guard sound.count >= 3 else { throw NoQuestions(why: "too few usable questions") }    // fewer could be passed by clicking around
         return choosePoints(sound, want: pointCount(words: readings.words))
     }
 
@@ -60,8 +60,8 @@ public struct QuizWriter: Sendable {
         var made = try await batch(readings, count: points.count, kinds: "exactly these, in this order:\n" + names,
                                    extra: "\n<already_asked>\nThe reader has seen these. Use different situations.\n\(asked)\n</already_asked>\n")
         guard made.count == points.count else { throw NoQuestions(why: "wrong number of points") }
-        for i in made.indices { made[i].point = points[i].point; made[i].kind = points[i].kind }
-        return try await check(made, readings)
+        for i in made.indices { made[i].point = points[i].point }
+        return try await check(made, readings, each: 1, rate: false)
     }
 
     // MARK: Asking Claude
@@ -70,12 +70,13 @@ public struct QuizWriter: Sendable {
         let prompt = template.replacingOccurrences(of: "{{COUNT}}", with: String(count)).replacingOccurrences(of: "{{KINDS}}", with: kinds)
             + extra + Self.material(readings)
         return try JSONDecoder().decode(Batch.self, from: try await ask(.write, prompt, Self.batchSchema)).points.map { p in
-            QuizPoint(point: p.point, kind: p.kind, questions: [p.first, p.second].map(Self.shuffled))
+            QuizPoint(point: p.point, questions: [p.first, p.second].map(Self.shuffled))
         }
     }
 
-    /// Drops questions that break a rule, that a reader of the document gets wrong or finds unclear, and rates how easy the rest are to guess.
-    func check(_ points: [QuizPoint], _ readings: [Reading]) async throws -> [QuizPoint] {
+    /// Drops questions that break a rule, that a reader of the document gets wrong or finds unclear, then points left with fewer than `each`.
+    /// `rate` also has the rest guessed at, to choose between them.
+    func check(_ points: [QuizPoint], _ readings: [Reading], each: Int, rate: Bool) async throws -> [QuizPoint] {
         let text = readings.map(\.text).joined(separator: "\n\n")
         var points = points
         for i in points.indices {
@@ -85,12 +86,14 @@ public struct QuizWriter: Sendable {
                 return !bad.isEmpty
             }
         }
+        points.removeAll { $0.questions.count < each }
         let all = points.flatMap(\.questions)
         guard !all.isEmpty else { return [] }
         async let read = answers(all, readings)
-        let guesses = try await withThrowingTaskGroup(of: (Int, Double).self) { group in
-            for (i, q) in all.enumerated() { group.addTask { (i, try await self.guess(q, readings)) } }
-            return try await group.reduce(into: [Double](repeating: 1, count: all.count)) { $0[$1.0] = $1.1 }
+        let guesses = await withTaskGroup(of: (Int, Double).self) { group in
+            // One that fails counts as easy to guess.
+            if rate { for (i, q) in all.enumerated() { group.addTask { (i, (try? await self.guess(q, readings)) ?? 1) } } }
+            return await group.reduce(into: [Double](repeating: 1, count: all.count)) { $0[$1.0] = $1.1 }
         }
         let answered = try await read
         guard answered.count == all.count else { throw NoQuestions(why: "the checker skipped questions") }
@@ -102,7 +105,7 @@ public struct QuizWriter: Sendable {
                 var q = q; q.guess = guesses[n]; return q
             }
         }
-        return points.filter { !$0.questions.isEmpty }
+        return points.filter { $0.questions.count >= each }
     }
 
     func answers(_ questions: [Question], _ readings: [Reading]) async throws -> [Answers.Answer] {
@@ -131,18 +134,18 @@ public struct QuizWriter: Sendable {
     static func listed(_ q: Question) -> String { q.text + "\n" + q.options.enumerated().map { "   \($0). \($1)" }.joined(separator: "\n") }
 
     static func shuffled(_ r: Raw) -> Question {
-        guard r.options.count == 4, r.mistakes.count == 4, r.options.indices.contains(r.right) else {
-            return Question(text: r.text, options: r.options, right: r.right, why: r.why, mistakes: r.mistakes, quotes: r.quotes)
-        }
+        var q = Question(text: r.text, options: r.options, right: r.right, why: r.why, mistakes: r.mistakes, quotes: r.quotes)
         let order = r.options.indices.shuffled()
-        return Question(text: r.text, options: order.map { r.options[$0] }, right: order.firstIndex(of: r.right)!, why: r.why, mistakes: order.map { r.mistakes[$0] }, quotes: r.quotes)
+        guard r.mistakes.count == order.count, let right = order.firstIndex(of: r.right) else { return q }     // refused later
+        q.options = order.map { r.options[$0] }; q.mistakes = order.map { r.mistakes[$0] }; q.right = right
+        return q
     }
 
     static func material(_ readings: [Reading]) -> String {
         readings.map { r in
             var s = "\n<document name=\"\(r.name)\">\n\(r.text)\n</document>\n"
-            if let changed = r.changed {
-                let parts = passages(in: r.text).filter { changed.contains($0.id) }.map(\.text).joined(separator: "\n\n")
+            if let changed = r.changedPassages {
+                let parts = changed.map(\.text).joined(separator: "\n\n")
                 s += "The developer reviewed an earlier version of \(r.name). Ask only about what these changed passages mean, using the rest for context:\n<changed>\n\(parts)\n</changed>\n"
             }
             return s
@@ -157,13 +160,13 @@ public struct QuizWriter: Sendable {
     private static func list(_ item: String) -> String { #"{"type":"array","items":"# + item + "}" }
     private static let string = #"{"type":"string"}"#, integer = #"{"type":"integer"}"#
     private static let question = object([("text", string), ("options", list(string)), ("right", integer), ("why", string), ("mistakes", list(string)), ("quotes", list(string))])
-    static let batchSchema = object([("points", list(object([("point", string), ("kind", string), ("first", question), ("second", question)])))])
+    static let batchSchema = object([("points", list(object([("point", string), ("first", question), ("second", question)])))])
     static let answersSchema = object([("answers", list(object([("choice", integer), ("problem", string)])))])
     static let oddsSchema = object([("percent", list(#"{"type":"number"}"#))])
 }
 
 /// A reason fit for the log: decoding errors would quote what Claude wrote.
-func reason(_ error: Error) -> String {
+public func reason(_ error: Error) -> String {
     switch error {
     case let e as NoQuestions: e.why
     case is DecodingError: "the reply wasn't in the right form"

@@ -33,7 +33,7 @@ $('#close').addEventListener('click', () => send('close'));
 $('#approve')?.addEventListener('click', () => send('approve'));
 
 // The quiz. The app says which phase it's in and grades the answers; this only draws it and sends picks.
-let state = { phase: 'off' }, picks = [], at = 0, open = false, begun = false;
+let state = { phase: 'off' }, picks = [], at = 0, open = false;
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -51,10 +51,10 @@ function show(quiz) {
   label();
 }
 function label() {
-  const b = $('#quizme'), p = state.phase;
+  const b = $('#quizme'), p = state.phase, begun = !!state.round;
   b.hidden = p === 'off' || p === 'unavailable';
-  b.textContent = open ? 'Back to the document' : ['writing', 'ready'].includes(p) && !begun ? 'Quiz me' : 'Back to the quiz';
-  $('#quiznote').textContent = p === 'unavailable' ? 'No quiz this time. Read until the time is up.' : !begun && p !== 'off' ? 'Get every question right and you can go.' : '';
+  b.textContent = open ? 'Back to the document' : begun ? 'Back to the quiz' : 'Quiz me';
+  $('#quiznote').textContent = p === 'unavailable' ? 'No quiz this time. Read until the time is up.' : !begun ? 'Get every question right and you can go.' : '';
 }
 function sheet(...parts) {
   const s = el('div', null, 'sheet'); s.append(...parts);
@@ -111,9 +111,9 @@ function drawPassed() {
 function quiz(s) {
   const was = state, same = was.phase === s.phase && was.round === s.round;
   state = s;
-  if (same && s.phase !== 'review') return label();
-  if (s.phase === 'asking') { picks = []; at = 0; begun = true; drawQuestion(); show(was.phase !== 'off'); }
-  else if (s.phase === 'review') { const scroll = $('#quiz').scrollTop; drawReview(); if (same) { $('#quiz').scrollTop = scroll; label(); } else show(true); }
+  if (same) return label();
+  if (s.phase === 'asking') { picks = []; at = 0; drawQuestion(); show(was.phase !== 'off'); }
+  else if (s.phase === 'review') { drawReview(); show(true); }
   else if (s.phase === 'passed') { drawPassed(); show(true); }
   else if (s.phase === 'writing') { drawWaiting(); label(); }
   else if (s.phase === 'ready' && open) send('quiz');     // you were waiting for them

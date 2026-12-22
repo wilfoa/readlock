@@ -66,7 +66,6 @@ body{background:var(--ink);color:var(--text);font:16px/1.5 var(--ui)}
 .soft:empty{display:none}
 .foot{margin-top:auto;display:grid;gap:10px}
 .primary{border:0;background:var(--marker);color:#1a2232;font:600 16px var(--ui);padding:12px 22px;border-radius:8px;cursor:pointer}
-.primary:disabled{background:var(--ink-up);color:var(--soft);cursor:default}
 .secondary{border:1px solid var(--ink-line);background:none;color:var(--text);font:16px var(--ui);padding:11px 22px;border-radius:8px;cursor:pointer}
 .secondary:disabled{color:var(--soft);opacity:.6;cursor:default}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

@@ -9,7 +9,7 @@ Only these points:
 
 Skip housekeeping: file names, tool versions, test commands, numbers for their own sake, who decided what.
 
-Give each point as one plain sentence in `point`, and its kind in one word in `kind`. Then write two questions for each point: `first`, and `second` for a person who missed the first and was shown its answer. The second tests the same understanding in a different situation, so remembering the first answer doesn't help.
+Give each point as one plain sentence in `point`. Then write two questions for each point: `first`, and `second` for a person who missed the first and was shown its answer. The second tests the same understanding in a different situation, so remembering the first answer doesn't help.
 
 Each question:
 - Puts the reader in a concrete situation the document does not itself describe, and asks what happens, why, or what would go wrong. They must reason from how the design works, joining at least two facts from it.

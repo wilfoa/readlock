@@ -20,9 +20,8 @@ public struct Question: Codable, Equatable, Sendable {
 /// Something to understand before approving, and the questions that test it.
 public struct QuizPoint: Codable, Equatable, Sendable {
     public var point: String
-    public var kind: String
     public var questions: [Question]
-    public init(point: String, kind: String, questions: [Question]) { self.point = point; self.kind = kind; self.questions = questions }
+    public init(point: String, questions: [Question]) { self.point = point; self.questions = questions }
 }
 
 public struct Miss: Equatable, Sendable {
@@ -31,22 +30,24 @@ public struct Miss: Equatable, Sendable {
 }
 
 func plainWords(_ text: String) -> [Substring] { text.lowercased().split { !$0.isLetter && !$0.isNumber } }
+/// Words with a space around each, so that searching finds whole words only. Empty for no words.
+func padded(_ words: some Collection<Substring>) -> String { words.isEmpty ? "" : " " + words.joined(separator: " ") + " " }
 
 /// Why a question can't be used. The reasons never quote it, so they can be logged.
 public func questionProblems(_ q: Question, in document: String) -> [String] {
     guard q.options.count == 4, q.mistakes.count == 4, q.options.indices.contains(q.right), Set(q.options).count == 4, !q.text.isEmpty,
           !q.options.contains("") else { return ["wrong shape"] }
     var found: [String] = []
-    let doc = plainWords(document), flat = " " + doc.joined(separator: " ") + " "
+    let flat = padded(plainWords(document))
     let run = 7         // shorter runs turn up by chance: "what happens when you click the"
     for text in [q.text] + q.options {
         let words = plainWords(text)
-        if words.count >= run, (0...(words.count - run)).contains(where: { flat.contains(" " + words[$0..<($0 + run)].joined(separator: " ") + " ") }) {
+        if words.count >= run, (0...(words.count - run)).contains(where: { flat.contains(padded(words[$0..<($0 + run)])) }) {
             found.append("copies the document"); break
         }
     }
     if q.options.contains(where: { plainWords($0).contains("because") }) { found.append("an option gives its reason") }
-    if q.quotes.isEmpty || !q.quotes.allSatisfy({ let s = plainWords($0).joined(separator: " "); return !s.isEmpty && flat.contains(" " + s + " ") }) {
+    if q.quotes.isEmpty || !q.quotes.allSatisfy({ flat.contains(padded(plainWords($0))) }) {
         found.append("a quote isn't in the document")
     }
     return found
@@ -67,7 +68,7 @@ public func choosePoints(_ points: [QuizPoint], want: Int) -> [QuizPoint] {
 
 /// Whether two points are proved by the same passage. Asked together, one would give away the other.
 private func sharePassage(_ a: QuizPoint, _ b: QuizPoint) -> Bool {
-    func quotes(_ p: QuizPoint) -> [String] { p.questions.flatMap(\.quotes).map { " " + plainWords($0).joined(separator: " ") + " " } }
+    func quotes(_ p: QuizPoint) -> [String] { p.questions.flatMap(\.quotes).map { padded(plainWords($0)) } }
     let others = quotes(b)
     return quotes(a).contains { q in others.contains { $0.contains(q) || q.contains($0) } }
 }
@@ -81,7 +82,7 @@ public struct Quiz: Sendable {
     public private(set) var missed: [Miss] = []
     private var open: [QuizPoint] = []
     private var seen: Set<String> = []
-    private var begun = false, failed = false
+    private var failed = false
 
     public init() {}
 
@@ -92,10 +93,9 @@ public struct Quiz: Sendable {
 
     /// The first questions, or fresh ones for the points that need them.
     public mutating func add(_ points: [QuizPoint]) {
-        if !begun {
+        if open.isEmpty {
             open = points.filter { !$0.questions.isEmpty }
-            begun = !open.isEmpty
-            phase = begun ? .ready : .unavailable
+            phase = open.isEmpty ? .unavailable : .ready
             return
         }
         for p in points { if let i = open.firstIndex(where: { $0.point == p.point }) { open[i].questions += p.questions } }
@@ -118,12 +118,14 @@ public struct Quiz: Sendable {
         phase = .asking
     }
 
-    public mutating func submit(_ picks: [Int]) {
-        guard phase == .asking, picks.count == set.count, zip(set, picks).allSatisfy({ $0.options.indices.contains($1) }) else { return }
+    /// False if these can't be answers to the set, which changes nothing.
+    @discardableResult public mutating func submit(_ picks: [Int]) -> Bool {
+        guard phase == .asking, picks.count == set.count, zip(set, picks).allSatisfy({ $0.options.indices.contains($1) }) else { return false }
         let wrong = set.indices.filter { picks[$0] != set[$0].right }
         missed = wrong.map { Miss(question: set[$0], picked: picks[$0]) }
         open = wrong.map { open[$0] }
         phase = wrong.isEmpty ? .passed : .review
+        return true
     }
 
     /// Done with the review: new questions on what was missed, once there are any.

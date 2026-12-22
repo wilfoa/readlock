@@ -34,7 +34,7 @@ import WebKit
             out["urlAfterNavigating"] = web.url?.absoluteString ?? ""
             step("killing the page process")
             // Kill it from outside, the way a crash would end it.
-            if let pid = (web.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value, pid > 0 { kill(pid, SIGKILL) } else { step("no page process id") }
+            killPage(web)
             try? await Task.sleep(for: .seconds(2))
             step("after the crash")
             out["afterCrash"] = await json(web, state)
@@ -45,9 +45,7 @@ import WebKit
             _ = await js(web, "(document.querySelector('#approve') || document.querySelector('#close')).click(); 'clicked'")
             try? await Task.sleep(for: .milliseconds(300))
             out["verdicts"] = verdicts
-            let data = try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
-            print(String(decoding: data, as: UTF8.self))
-            exit(0)
+            finish(out)
         }
     }
 
@@ -91,21 +89,20 @@ import WebKit
             if scenario == "wait" {         // straight to the quiz, before it's written
                 await click("#quizme"); out["waiting"] = await json(web, state); await picture("waiting")
                 await until(.asking, 20); out["arrived"] = await json(web, state); out["verdicts"] = verdicts
-                print(String(decoding: try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), as: UTF8.self))
-                exit(0)
+                finish(out)
             }
             await until(.ready, 20); out["ready"] = await json(web, state); await picture("ready")
             await click("#quizme"); out["asking"] = await json(web, state); await picture("asking")
             for m in ["{action: 'submit', picks: []}", "{action: 'submit', picks: [9, 9, 9]}", "{action: 'submit', picks: 'all'}", "{action: 'approve'}", "{action: 'close'}"] { await post(m) }
             out["stillAsking"] = maker.quiz.phase.rawValue; out["early2"] = verdicts
-            if let pid = (web.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value, pid > 0 { kill(pid, SIGKILL) }
+            killPage(web)
             try? await Task.sleep(for: .seconds(1.5)); out["afterCrash"] = await json(web, state)
             await click("#quizme"); await play(wrong: 1)
             out["review"] = await json(web, state); await picture("review")
             await click("#quiz button.main"); out["again"] = await json(web, state)
             if scenario == "fresh" {
                 await play(wrong: 1); out["review2"] = await json(web, state)
-                await until(.review, 1); try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(2))
                 await click("#quiz button.main"); await until(.asking, 3); out["fresh"] = await json(web, state)
             }
             await play(wrong: 0); out["passed"] = await json(web, state); await picture("passed")
@@ -115,9 +112,18 @@ import WebKit
             }
             await click("#quiz button.main"); try? await Task.sleep(for: .milliseconds(200))
             out["verdicts"] = verdicts
-            print(String(decoding: try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), as: UTF8.self))
-            exit(0)
+            finish(out)
         }
+    }
+
+    private func finish(_ out: [String: Any]) -> Never {
+        print(String(decoding: try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), as: UTF8.self))
+        exit(0)
+    }
+
+    private func killPage(_ web: WKWebView) {
+        guard let pid = (web.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value, pid > 0 else { return step("no page process id") }
+        kill(pid, SIGKILL)
     }
 
     private func js(_ web: WKWebView, _ script: String) async -> String {

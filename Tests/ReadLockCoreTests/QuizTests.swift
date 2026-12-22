@@ -9,7 +9,7 @@ func question(_ text: String = "An export breaks at noon. When does it run next?
     Question(text: text, options: options, right: right, why: "It waits.", mistakes: ["a", "", "c", "d"], quotes: quotes, guess: guess)
 }
 func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
-    QuizPoint(point: name, kind: "mechanism", questions: [question("\(name) one", quotes: ["about \(name)"], guess: guess), question("\(name) two", quotes: ["about \(name)"], guess: guess)])
+    QuizPoint(point: name, questions: [question("\(name) one", quotes: ["about \(name)"], guess: guess), question("\(name) two", quotes: ["about \(name)"], guess: guess)])
 }
 
 @Suite struct QuestionTests {
@@ -47,7 +47,7 @@ func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
 
     @Test func pointsThatRestOnTheSamePassageArentAskedTogether() {
         func on(_ name: String, _ quotes: [String], _ guess: Double) -> QuizPoint {
-            QuizPoint(point: name, kind: "mechanism", questions: [question("\(name) one", quotes: quotes, guess: guess), question("\(name) two", quotes: quotes, guess: guess)])
+            QuizPoint(point: name, questions: [question("\(name) one", quotes: quotes, guess: guess), question("\(name) two", quotes: quotes, guess: guess)])
         }
         let limit = on("limit", ["At most 60 minutes a day, then only a notification."], 0.1)
         let same = on("limit again", ["at most 60 minutes a day"], 0.2)
@@ -97,7 +97,7 @@ func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
 
     @Test func freshQuestionsThatArriveDuringTheReviewWait() {
         var q = ready("a"); q.start(); q.submit([0]); q.next(); q.submit([0])
-        q.add([QuizPoint(point: "a", kind: "mechanism", questions: [question("a three")])])
+        q.add([QuizPoint(point: "a", questions: [question("a three")])])
         #expect(q.phase == .review)
         q.next(); #expect(q.phase == .asking); #expect(q.set.map(\.text) == ["a three"])
     }
@@ -126,7 +126,7 @@ struct WriterTests {
     let reading = Reading(path: "/r/x-design.md", text: quizDoc, changed: nil)
 
     static func batch(_ questions: [[String: Any]]) -> Data {
-        try! JSONSerialization.data(withJSONObject: ["points": [["point": "p", "kind": "mechanism", "first": questions[0], "second": questions[1]]]])
+        try! JSONSerialization.data(withJSONObject: ["points": [["point": "p", "first": questions[0], "second": questions[1]]]])
     }
     static func raw(_ text: String, quote: String = "put back at the end of the queue") -> [String: Any] {
         ["text": text, "options": ["Now", "The following day", "On request", "Never"], "right": 1, "why": "w", "mistakes": ["a", "", "c", "d"], "quotes": [quote]]
@@ -154,6 +154,31 @@ struct WriterTests {
         let some = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in if k == .write, p.contains("purpose") { throw Down() }; return Self.answer(k, p) })
         #expect(try await some.write([reading]).count == 3)
         await #expect(throws: (any Error).self) { try await QuizWriter(template: "", ask: { _, _, _ in throw Down() }).write([reading]) }
+    }
+
+    @Test func fewerThanThreePointsIsNoQuiz() async throws {
+        struct Down: Error {}
+        let one = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in
+            if k == .write { guard p.contains("purpose") else { throw Down() }; return Self.batch([Self.raw("a"), Self.raw("b")]) }
+            return Self.answer(k, p) })
+        await #expect(throws: NoQuestions.self) { try await one.write([reading]) }
+    }
+
+    @Test func aFailedGuessDoesntLoseTheQuestions() async throws {
+        struct Down: Error {}
+        let w = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in if k == .guess { throw Down() }; return Self.answer(k, p) })
+        #expect(try await w.write([reading]).count == 3)
+        #expect(try await w.fresh([reading], points: [point("the queue")]).count == 1)
+    }
+
+    @Test func onlyQuestionsThatCanBeUsedAreChecked() async throws {
+        let seen = Seen2()
+        let w = QuizWriter(template: "{{KINDS}}", ask: { k, p, _ in
+            if k == .guess { await seen.add(p) }
+            if k == .write, p.contains("purpose") { return Self.batch([Self.raw("x", quote: "not there at all"), Self.raw("y")]) }
+            return Self.answer(k, p) })
+        _ = try await w.write([reading]); #expect(await seen.all.count == 8)                   // four whole points, not the half one
+        _ = try await w.fresh([reading], points: [point("the queue")]); #expect(await seen.all.count == 8)      // fresh ones aren't ranked
     }
 
     @Test func unsoundQuestionsAreDropped() async throws {
@@ -207,6 +232,10 @@ actor Seen2 { var all: [String] = []; func add(_ s: String) { all.append(s) } }
         h.record(path: "/r/x.md", text: "One line here.\n\nAnother line.", outcome: .changes)
         #expect(h.review(for: "/r/x.md", text: "One line here.\n\nAnother new line.") == .changes(passages: [1]))
         #expect(h.review(for: "/r/x.md", text: "One line here.\n\nAnother line.") == .none)
+        #expect(h.review(for: "/r/x.md", text: "One line here.") == .full)                      // only removed something
+        #expect(h.review(for: "/r/x.md", text: "Another line.\n\nOne line here.") == .full)     // only moved something
+        h.record(path: "/r/x.md", text: "# Old name\n\nOne line here.", outcome: .changes)
+        #expect(h.review(for: "/r/x.md", text: "# New name\n\nOne line here.") != .none)
     }
 
     @Test func aNoteNobodyWaitsForGoesToTheClipboard() {
@@ -216,6 +245,18 @@ actor Seen2 { var all: [String] = []; func add(_ s: String) { all.append(s) } }
         _ = c.handle(.tick, at: t.addingTimeInterval(11)); _ = c.handle(.disconnected(r.id), at: t.addingTimeInterval(12))
         let actions = c.handle(.finished(job, .changes("Use UTC")), at: t.addingTimeInterval(60))
         #expect(actions.contains { if case .copy(let s) = $0 { s.contains("Use UTC") } else { false } })
+    }
+
+    @Test func aQuizIsPreparedWhileACallHoldsTheLockAndJobsAreKnownUntilTheyEnd() {
+        var c = Coordinator(settings: Settings()); let t = Date(timeIntervalSince1970: 1_800_000_000)
+        _ = c.handle(.callStarted, at: t)
+        guard case .prepare(let job)? = c.handle(.request(Request(session: "s", event: "Stop", documents: ["/r/x.md", "/r/y.md"])), at: t).first else { Issue.record("nothing prepared"); return }
+        #expect(c.handle(.request(Request(session: "t", event: "Stop", documents: ["/r/y.md", "/r/x.md"])), at: t) == [])     // joins it
+        #expect(c.jobs == [job.id])
+        #expect(c.handle(.callEnded, at: t).contains { if case .warn(let j) = $0 { j.id == job.id } else { false } })
+        #expect(c.jobs == [job.id])
+        _ = c.handle(.tick, at: t.addingTimeInterval(11)); #expect(c.isLocked && c.jobs == [job.id])
+        _ = c.handle(.finished(job, .none), at: t.addingTimeInterval(60)); #expect(c.jobs == [])
     }
 
     @Test func theQuizCanBeTurnedOff() throws {

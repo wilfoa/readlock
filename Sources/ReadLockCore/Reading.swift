@@ -12,8 +12,12 @@ public struct Reading: Codable, Equatable, Sendable {
 
     /// Words to read: the whole document, or only the changed passages.
     public var words: Int {
-        guard let changed else { return wordCount(text) }
-        return passages(in: text).filter { changed.contains($0.id) }.reduce(0) { $0 + $1.words }
+        changedPassages?.reduce(0) { $0 + $1.words } ?? wordCount(text)
+    }
+
+    /// The passages to review, or nil for the whole document.
+    var changedPassages: [Passage]? {
+        changed.map { ids in passages(in: text).filter { ids.contains($0.id) } }
     }
 
     public var name: String { URL(fileURLWithPath: path).lastPathComponent }

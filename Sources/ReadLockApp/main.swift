@@ -86,8 +86,8 @@ let content = Reader(settings: { home.settings })
 let locker: Locker
 if let i = args.firstIndex(of: "--auto") {
     // A mistyped test setting must never turn into a real lock.
-    guard i + 2 < args.count, let verdict = Verdict(name: args[i + 1], note: "Use UTC"), let seconds = Double(args[i + 2]) else {
-        FileHandle.standardError.write(Data("usage: --auto none|approved|changes <seconds>\n".utf8))
+    guard i + 2 < args.count, let verdict = Verdict(name: args[i + 1], note: i + 3 < args.count ? args[i + 3] : nil), let seconds = Double(args[i + 2]) else {
+        FileHandle.standardError.write(Data("usage: --auto none|approved|changes <seconds> [note]\n".utf8))
         exit(64)
     }
     locker = AutoLocker(verdict: verdict, seconds: seconds)

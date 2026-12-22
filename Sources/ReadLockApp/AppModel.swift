@@ -16,7 +16,8 @@ import ReadLockCore
     var lockedNames = ""
     var timer: Timer?
     var watcher: MissedWatcher?
-    var quizzes: [QuizMaker] = []
+    /// The quiz for each lock still to come or up, by job.
+    var quizzes: [UUID: QuizMaker] = [:]
 
     init(home: Home, locker: Locker) {
         self.home = home
@@ -58,7 +59,7 @@ import ReadLockCore
 
     /// Hooks still waiting get no verdict, so Claude carries on.
     func stop() {
-        dropQuizzes { _ in true }
+        quizzes.values.forEach { $0.cancel() }
         for (id, c) in connections { c.reply(Response(id: id, verdict: .none)) }
         unlink(home.socket)
     }
@@ -118,28 +119,26 @@ import ReadLockCore
         if need.isEmpty { return perform([.reply(r.id, .none)]) }
         checkCall(Date(), arriving: true)
         perform(coordinator.handle(.request(Request(id: r.id, session: r.session, event: r.event, documents: need)), at: Date()))
-        if call != nil, coordinator.waiting > 0 { _ = quiz(for: readings(need)) }     // written while the call goes on
     }
 
     func readings(_ documents: [String]) -> [Reading] {
         documents.compactMap { reading($0, history: history, reviewWords: settings.reviewWords) }
     }
 
-    /// The quiz being written for exactly these texts, or a new one.
-    func quiz(for readings: [Reading]) -> QuizMaker? {
+    func prepareQuiz(_ job: Job) { if settings.quiz { _ = quiz(for: job, readings(job.documents)) } }
+
+    /// The job's quiz. Written again if the documents changed since, and once more if it failed.
+    func quiz(for job: Job, _ readings: [Reading]) -> QuizMaker? {
         guard settings.quiz, !readings.isEmpty else { return nil }
-        if let made = quizzes.first(where: { $0.readings == readings }) { return made }
-        let paths = readings.map(\.path)
-        dropQuizzes { $0.readings.map(\.path) == paths }       // written for an earlier text
+        let old = quizzes[job.id]
+        let retry = old?.readings == readings && old?.quiz.phase == .unavailable && old?.retried == false
+        if let old, old.readings == readings, !retry { return old }
+        old?.cancel()
         let made = QuizMaker.make(readings, settings: settings, log: { [weak self] in self?.log($0) })
-        quizzes.append(made)
+        made.retried = retry
+        quizzes[job.id] = made
         made.begin()
         return made
-    }
-
-    func dropQuizzes(_ which: (QuizMaker) -> Bool) {
-        quizzes.filter(which).forEach { $0.cancel() }
-        quizzes.removeAll(where: which)
     }
 
     func tick() {
@@ -163,10 +162,12 @@ import ReadLockCore
     func perform(_ actions: [Action]) {
         for action in actions {
             switch action {
+            case .prepare(let job):
+                prepareQuiz(job)
             case .warn(let job):
                 log("warn \(fileNames(job.documents))")
                 Notifier.post("ReadLock locks in \(Int(settings.warningSeconds)) seconds to show \(fileNames(job.documents)).")
-                _ = quiz(for: readings(job.documents))
+                prepareQuiz(job)
             case .cancelWarning:
                 log("warning cancelled")
             case .lock(let job):
@@ -179,6 +180,11 @@ import ReadLockCore
                 Notifier.copy(text)
                 Notifier.post("Claude stopped waiting, so your verdict is on the clipboard. Paste it into the session.")
             }
+        }
+        let jobs = coordinator.jobs
+        for (id, quiz) in quizzes where !jobs.contains(id) {
+            quiz.cancel()
+            quizzes[id] = nil
         }
         refreshMenu()
     }
@@ -194,7 +200,7 @@ import ReadLockCore
         lockedNames = fileNames(readings.map(\.path))
         log("lock \(lockedNames) for \(Int(seconds)) s")
         perform(coordinator.handle(.started(job, seconds: seconds), at: Date()))
-        locker.lock(readings: readings, seconds: seconds, quiz: quiz(for: readings)) { [weak self] verdict in
+        locker.lock(readings: readings, seconds: seconds, quiz: quiz(for: job, readings)) { [weak self] verdict in
             self?.finished(job, readings, verdict)
         }
     }
@@ -204,7 +210,6 @@ import ReadLockCore
         if let verdict {
             for r in readings { history.record(path: r.path, text: r.text, outcome: verdict.outcome) }
         }
-        dropQuizzes { $0.readings == readings }
         try? FileManager.default.removeItem(at: lockedFile)
         log("finished \(verdict?.name ?? "without locking")")
         perform(coordinator.handle(.finished(job, verdict ?? .none), at: Date()))
@@ -212,7 +217,6 @@ import ReadLockCore
 
     func pause() {
         pausedUntil = Date().addingTimeInterval(3600)
-        dropQuizzes { _ in true }
         perform(coordinator.handle(.paused, at: Date()))
     }
 

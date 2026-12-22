@@ -6,6 +6,8 @@ struct ClaudeRunner: Sendable {
     let path: String
     let model: String
     static let limit: TimeInterval = 150
+    /// One quiz makes up to about 25 calls at once. More quizzes than that take turns.
+    private static let gate = Gate(25)
 
     /// Opened at login, ReadLock doesn't get the PATH your shell has, so look where Claude Code installs itself.
     static func find(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
@@ -23,12 +25,28 @@ struct ClaudeRunner: Sendable {
         var environment = ProcessInfo.processInfo.environment.filter { $0.key != "CLAUDECODE" && !$0.key.hasPrefix("CLAUDE_CODE_") }
         environment["PATH"] = URL(fileURLWithPath: path).deletingLastPathComponent().path + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         p.environment = environment
+        await ClaudeRunner.gate.enter()
+        defer { Task { await ClaudeRunner.gate.leave() } }
         let running = Running(p)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { done in
-                DispatchQueue.global(qos: .userInitiated).async { done.resume(with: Result { try running.run(prompt) }) }
+                Thread.detachNewThread { done.resume(with: Result { try running.run(prompt) }) }
             }
         } onCancel: { running.stop() }
+    }
+}
+
+/// Lets a number of calls through at a time, in order.
+private actor Gate {
+    private var free: Int
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    init(_ free: Int) { self.free = free }
+
+    func enter() async {
+        if free > 0 { free -= 1 } else { await withCheckedContinuation { waiting.append($0) } }
+    }
+    func leave() {
+        if waiting.isEmpty { free += 1 } else { waiting.removeFirst().resume() }
     }
 }
 
@@ -56,9 +74,10 @@ private final class Running: @unchecked Sendable {
         if stopped { lock.unlock(); throw CancellationError() }
         do { try process.run() } catch { lock.unlock(); throw error }
         lock.unlock()
-        DispatchQueue.global().asyncAfter(deadline: .now() + ClaudeRunner.limit) { [weak self] in self?.stop() }
+        // Waiting takes threads of its own: with enough calls at once, the shared pool runs out, and then this limit would never fire.
+        DispatchQueue.main.asyncAfter(deadline: .now() + ClaudeRunner.limit) { [weak self] in self?.stop() }
         // On its own thread: a long prompt fills the pipe before claude reads it.
-        DispatchQueue.global().async {
+        Thread.detachNewThread {
             try? input.fileHandleForWriting.write(contentsOf: Data(prompt.utf8))
             try? input.fileHandleForWriting.close()
         }

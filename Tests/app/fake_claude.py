@@ -7,7 +7,7 @@ log = os.environ.get("FAKE_CLAUDE_LOG")
 schema = args[args.index("--json-schema") + 1]
 kind = "guess" if '"percent"' in schema else "read" if '"choice"' in schema else "write"
 if log:
-    with open(log, "a") as f: f.write(json.dumps({"kind": kind, "model": args[args.index("--model") + 1], "cwd_empty": not os.listdir(".")}) + "\n")
+    with open(log, "a") as f: f.write(json.dumps({"kind": kind, "model": args[args.index("--model") + 1], "cwd_empty": not os.listdir("."), "pid": os.getpid()}) + "\n")
 mode = os.environ.get("FAKE_CLAUDE", "")
 if mode == "down": sys.exit(1)
 if mode == "slow": time.sleep(600)
@@ -19,5 +19,5 @@ else:
     fresh = "<already_asked>" in prompt
     def q(name): return {"text": f"{name}?", "options": ["Wrong A", "The right one", "Wrong B", "Wrong C"], "right": 1, "why": "Because it says so.", "mistakes": ["Not A.", "", "Not B.", "Not C."], "quotes": [quote]}
     names = re.findall(r"^- (.+)$", prompt.split("exactly these, in this order:")[1].split("\n\n")[0], re.M) if fresh else [f"{re.search(r'^- ([a-z-]+): ', prompt.split('Only these points:')[1], re.M).group(1)} {i}" for i in (1, 2)]
-    out = {"points": [{"point": n, "kind": "mechanism", "first": q(f"{n} {'third' if fresh else 'first'}"), "second": q(f"{n} {'fourth' if fresh else 'second'}")} for n in names]}
+    out = {"points": [{"point": n, "first": q(f"{n} {'third' if fresh else 'first'}"), "second": q(f"{n} {'fourth' if fresh else 'second'}")} for n in names]}
 print(json.dumps({"structured_output": out}))

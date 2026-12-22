@@ -9,6 +9,8 @@ import ReadLockCore
     private let writer: QuizWriter?
     private let log: @MainActor (String) -> Void
     private var task: Task<Void, Never>?
+    /// Whether another try has been made after a failure.
+    var retried = false
 
     /// No writer means no quiz, for example when Claude Code isn't installed.
     init(readings: [Reading], writer: QuizWriter?, log: @escaping @MainActor (String) -> Void) {
@@ -43,7 +45,7 @@ import ReadLockCore
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 self.quiz.fail()
-                self.log("no quiz: \((error as? NoQuestions)?.why ?? "the questions couldn't be written")")
+                self.log("no quiz: \(reason(error))")
             }
             self?.onChange()
         }
@@ -52,12 +54,11 @@ import ReadLockCore
     func start() { quiz.start(); onChange() }
 
     func submit(_ picks: [Int]) {
-        guard quiz.phase == .asking else { return }
-        quiz.submit(picks)
-        if quiz.phase != .asking { log("quiz: \(picks.count - quiz.missed.count) of \(picks.count) right") }
+        guard quiz.submit(picks) else { return }
+        log("quiz: \(picks.count - quiz.missed.count) of \(picks.count) right")
         // Written while you go through what you missed.
         let need = quiz.needsFresh, readings = readings
-        if quiz.phase == .review, !need.isEmpty { write { try await $0.fresh(readings, points: need) } }
+        if !need.isEmpty { write { try await $0.fresh(readings, points: need) } }
         onChange()
     }
 

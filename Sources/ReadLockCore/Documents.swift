@@ -5,7 +5,7 @@ public func isReviewable(_ path: String, settings: Settings) -> Bool {
     let url = URL(fileURLWithPath: path)
     guard url.pathExtension.lowercased() == "md" else { return false }
     if settings.folders.contains(where: { path.contains("/" + $0) }) { return true }
-    let words = url.deletingPathExtension().lastPathComponent.lowercased().split { !$0.isLetter && !$0.isNumber }
+    let words = plainWords(url.deletingPathExtension().lastPathComponent)
     guard let last = words.last, settings.nameEndings.contains(String(last)) else { return false }
     if settings.excludedPrefixes.contains(where: { path.hasPrefix($0) }) { return false }
     // A worktree is a real project: judge only the part inside it.

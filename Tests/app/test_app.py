@@ -302,6 +302,41 @@ class App(unittest.TestCase):
         self.assertTrue(all(c["cwd_empty"] for c in calls))
         self.assertNotIn("handful of words", self.log())                                    # never the document's text
 
+    def ask_about(self, session, docs):
+        """A session that wrote these documents and stopped."""
+        for d in docs:
+            subprocess.run([str(HELPER), "hook"], input=self.event("PostToolUse", session_id=session, tool_name="Write", tool_input={"file_path": str(d)}), env=self.env, text=True, check=True)
+        p = subprocess.Popen([str(HELPER), "hook"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=self.env)
+        p.stdin.write(self.event("Stop", session_id=session)); p.stdin.close()
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait(), p.stdout.close()))
+
+    def docs(self, *names):
+        made = [self.work / f"{n}-design.md" for n in names]
+        for d in made: d.write_text(f"# {d.stem}\n\nWhen an export fails, the job waits for the next morning and runs again.\n")
+        return made
+
+    def test_many_quizzes_at_once_all_get_written(self):
+        self.env.update(READLOCK_FAKE_CALL="microphone", FAKE_CLAUDE_DELAY="0.5"); self.start_app()
+        for d in self.docs("a", "b", "c", "d"): self.ask_about(d.stem, [d])
+        end = time.monotonic() + 40
+        while self.log().count("quiz ready") < 4:
+            self.assertLess(time.monotonic(), end, self.log()); time.sleep(0.2)
+
+    def test_the_same_documents_in_another_order_get_one_quiz(self):
+        self.env["READLOCK_FAKE_CALL"] = "microphone"; self.start_app()
+        a, b = self.docs("a", "b")
+        self.ask_about("one", [a, b]); self.wait_for_log("quiz ready"); self.ask_about("two", [b, a]); time.sleep(1.5)
+        self.assertEqual(len([c for c in self.calls() if c["kind"] == "write"]), 5)
+
+    def test_no_claude_keeps_running_for_a_lock_that_never_comes(self):
+        self.env["FAKE_CLAUDE"] = "slow"; self.settings(warningSeconds=2)
+        self.start_app(); self.note(); self.stop_in_background()
+        end = time.monotonic() + 10
+        while len(self.calls()) < 5: self.assertLess(time.monotonic(), end); time.sleep(0.05)
+        self.doc.unlink(); self.wait_for_log("nothing left to lock"); time.sleep(1)
+        alive = [c["pid"] for c in self.calls() if subprocess.run(["ps", "-p", str(c["pid"])], capture_output=True).returncode == 0]
+        self.assertEqual(alive, [])
+
     def test_no_claude_or_no_quiz_still_locks(self):
         self.env["READLOCK_CLAUDE"] = "/nonexistent/claude"
         self.start_app("approved", 1); self.note(); r, _ = self.stop()
@@ -310,7 +345,7 @@ class App(unittest.TestCase):
     def test_a_failing_claude_is_logged_and_the_lock_goes_on(self):
         self.env["FAKE_CLAUDE"] = "down"
         self.start_app("approved", 3); self.note(); r, _ = self.stop()
-        self.assertIn("approved", r.stdout); self.assertIn("no quiz: no usable questions", self.log())
+        self.assertIn("approved", r.stdout); self.assertEqual(self.log().count("no quiz: too few usable questions"), 2)     # at the warning, and once more at the lock
 
     def test_the_quiz_can_be_turned_off(self):
         self.settings(warningSeconds=0.5, quiz=False)
@@ -318,7 +353,7 @@ class App(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_changes_reach_claude(self):
-        self.start_app("changes", 1); self.note(); r, _ = self.stop()
+        self.start_app(args=["--auto", "changes", "1", "Use UTC"]); self.note(); r, _ = self.stop()
         self.assertIn("Use UTC", r.stdout); self.assertIn("block", r.stdout)
 
     def test_only_one_copy_runs(self):

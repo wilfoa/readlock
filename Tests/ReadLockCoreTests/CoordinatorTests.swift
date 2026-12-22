@@ -30,9 +30,9 @@ import Testing
         #expect(locks(c.handle(.tick, at: at(10))))
     }
 
-    @Test mutating func duringACallNothingHappensUntilItEnds() {
+    @Test mutating func duringACallTheLockIsOnlyPreparedForUntilItEnds() {
         #expect(c.handle(.callStarted, at: at(0)) == [])
-        #expect(c.handle(.request(a), at: at(1)) == [])
+        guard case .prepare? = c.handle(.request(a), at: at(1)).first else { Issue.record("nothing prepared"); return }
         #expect(c.handle(.tick, at: at(60)) == [])
         #expect(warns(c.handle(.callEnded, at: at(61))))
         #expect(locks(c.handle(.tick, at: at(71))))
