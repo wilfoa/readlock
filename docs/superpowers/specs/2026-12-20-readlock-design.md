@@ -74,7 +74,7 @@ The screens follow the approved clickable mock, kept next to this file as `2026-
 
 ### Play
 
-> Proposed replacement: `2026-12-22-quiz-me-design.md`. Don't build this section.
+> Replaced by `2026-12-22-quiz-me-design.md`.
 
 **Round 1, your picks.** The document is hidden. You see your own request, quoted, and three to five decisions the document made for you. You choose what you'd have picked, or "Don't care".
 

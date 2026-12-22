@@ -1,6 +1,6 @@
 # Quiz me: design
 
-Date: 2026-12-22. Status: waiting for Amir's approval. It replaces the "Play" game, its rounds and its penalties in `2026-12-20-readlock-design.md`. Everything else there stands. **(call)** marks a choice Amir hasn't confirmed yet.
+Date: 2026-12-22. Status: approved by Amir on 2026-12-22. It replaces the "Play" game, its rounds and its penalties in `2026-12-20-readlock-design.md`. Everything else there stands. **(call)** marks a choice Amir hasn't confirmed yet.
 
 ## Why
 
