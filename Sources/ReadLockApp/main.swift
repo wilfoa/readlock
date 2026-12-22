@@ -73,6 +73,9 @@ if let i = args.firstIndex(of: "--check-page") {
     app.run()
 }
 #endif
+if let unknown = args.dropFirst().first(where: { $0.hasPrefix("--") && !["--auto", "--window", "--hang"].contains($0) }) {
+    usage("ReadLockApp doesn't know \(unknown). The --check options, --page and --busy need a debug build.")
+}
 let home = Home()
 home.makeFolder()
 if Server.isRunning(at: home.socket) {

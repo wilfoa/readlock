@@ -138,6 +138,11 @@ class App(unittest.TestCase):
         for args in (["--check-quiz", "60", "approve"], ["--check-quiz", "soon", "approve", str(self.doc)], ["--check-page", "1"], ["--check-page", "soon", str(self.doc)]):
             self.assertEqual(subprocess.run([str(APP), *args], env=self.env, capture_output=True, timeout=5).returncode, 64, args)
 
+    def test_an_unknown_option_never_starts_the_real_app(self):
+        # Release builds don't know the --check options, so there they're unknown too.
+        for args in (["--chek-page", "1", str(self.doc)], ["--auto", "none", "1", "--windw"]):
+            self.assertEqual(subprocess.run([str(APP), *args], env=self.env, capture_output=True, timeout=5).returncode, 64, args)
+
     def test_sigterm_quits_cleanly(self):
         p = self.start_app("approved", 30)
         p.send_signal(signal.SIGTERM)
