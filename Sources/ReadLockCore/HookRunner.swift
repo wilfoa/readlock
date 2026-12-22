@@ -4,6 +4,7 @@ import Foundation
 public func runHook(_ data: Data, environment: [String: String], now: Date = Date()) -> String? {
     guard let input = try? JSONDecoder().decode(HookInput.self, from: data) else { return nil }
     let home = Home(environment: environment)
+    home.seen.mark(input.session_id)
     switch input.hook_event_name {
     case "PostToolUse":
         note(input, settings: home.settings, notes: home.notes, now: now)
@@ -36,7 +37,7 @@ func note(_ input: HookInput, settings: Settings, notes: Notes, now: Date) {
 
 func ask(_ input: HookInput, home: Home, environment: [String: String], now: Date) -> String? {
     let notes = home.notes
-    if input.hook_event_name == "Stop" { notes.prune(now: now) }
+    if input.hook_event_name == "Stop" { notes.prune(now: now); home.seen.prune(now: now) }
     let all = notes.paths(session: input.session_id)
     let gone = all.filter { !FileManager.default.fileExists(atPath: $0) }
     if !gone.isEmpty { notes.remove(session: input.session_id, paths: gone) }

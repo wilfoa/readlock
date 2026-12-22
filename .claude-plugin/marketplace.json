@@ -1,0 +1,11 @@
+{
+  "name": "readlock",
+  "owner": { "name": "wilfoa" },
+  "plugins": [
+    {
+      "name": "readlock",
+      "source": "./plugin",
+      "description": "Locks your Mac with a new spec or plan on screen for as long as it takes to read it."
+    }
+  ]
+}

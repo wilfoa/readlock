@@ -128,6 +128,34 @@ class App(unittest.TestCase):
         self.assertIn("no watchdog", self.log())
         self.assertIn("didn't lock", (self.home / "notified").read_text())
 
+    def test_sigterm_quits_cleanly(self):
+        p = self.start_app("approved", 30)
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(timeout=5), 0)
+        self.assertFalse((self.home / "readlock.sock").exists())
+
+    def session_log(self, folder, session, doc):
+        def line(kind, message): return json.dumps({"type": kind, "sessionId": session, "entrypoint": "cli", "isSidechain": False, "message": message})
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{session}.jsonl").write_text("\n".join([
+            line("user", {"role": "user", "content": "write the design"}),
+            line("assistant", {"role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "t1", "name": "Write", "input": {"file_path": str(doc), "content": "x"}}]}),
+            line("user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}),
+            line("assistant", {"role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Done."}]}),
+        ]) + "\n")
+
+    def test_warns_once_about_a_session_whose_hooks_never_arrived(self):
+        projects = self.home / "projects"
+        self.session_log(projects / "-work", "lost", self.doc)
+        self.session_log(projects / "-work", "fine", self.doc)
+        (self.home / "sessions").mkdir(); (self.home / "sessions" / "fine").touch()
+        self.env.update(READLOCK_CLAUDE_PROJECTS=str(projects), READLOCK_MISSED_SECONDS="0.3")
+        self.start_app()
+        time.sleep(2)
+        told = (self.home / "notified").read_text() if (self.home / "notified").exists() else ""
+        self.assertEqual(told.count("x-design.md"), 1, told)
+        self.assertIn("didn't hear from Claude Code", told)
+
     def check_page(self, seconds, *docs):
         r = subprocess.run([str(APP), "--check-page", str(seconds), *map(str, docs)], env=self.env, capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -40,6 +40,11 @@ if Server.isRunning(at: home.socket) {
 }
 
 signal(SIGPIPE, SIG_IGN)
+// install.sh and uninstall.sh stop the app with SIGTERM. Quit the normal way, so waiting sessions get an answer.
+signal(SIGTERM, SIG_IGN)
+let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+terminate.setEventHandler { NSApp.terminate(nil) }
+terminate.resume()
 let environment = ProcessInfo.processInfo.environment
 let watchdog = environment["READLOCK_WATCHDOG"]
     ?? Bundle.main.executableURL!.deletingLastPathComponent().appending(path: "readlock-watchdog").path

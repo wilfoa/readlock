@@ -10,6 +10,7 @@ public struct Home: Sendable {
     public var socket: String { folder.appending(path: "readlock.sock").path }
     public var settings: Settings { Settings.load(from: folder.appending(path: "settings.json")) }
     public var notes: Notes { Notes(folder: folder.appending(path: "notes")) }
+    public var seen: Seen { Seen(folder: folder.appending(path: "sessions")) }
     public func makeFolder() {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }
@@ -58,7 +59,6 @@ public struct Notes: Sendable {
     }
 
     func file(_ session: String) -> URL {
-        let safe = session.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_" } && !session.isEmpty
-        return folder.appending(path: (safe ? session : String(session.hashValue, radix: 36)) + ".jsonl")
+        folder.appending(path: sessionName(session) + ".jsonl")
     }
 }

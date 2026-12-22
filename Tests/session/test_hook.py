@@ -42,6 +42,10 @@ class Hook(unittest.TestCase):
         f = self.home / "notified"
         return f.read_text().splitlines() if f.exists() else []
 
+    def test_every_hook_marks_its_session_as_seen(self):
+        self.hook("PostToolUse", tool_name="Write", tool_input={"file_path": str(self.work / "notes.txt"), "content": "x"})
+        self.assertTrue((self.home / "sessions" / "s1").exists())
+
     def test_notes_a_written_spec(self):
         self.note()
         other = self.work / "notes.md"; other.write_text("x"); self.note(other)

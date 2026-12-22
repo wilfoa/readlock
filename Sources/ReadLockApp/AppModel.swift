@@ -15,6 +15,7 @@ import ReadLockCore
     var pausedUntil: Date?
     var lockedNames = ""
     var timer: Timer?
+    var watcher: MissedWatcher?
 
     init(home: Home, locker: Locker) {
         self.home = home
@@ -39,6 +40,11 @@ import ReadLockCore
         menu.onSettings = { [weak self] in self?.openSettings() }
         menu.onQuit = { NSApp.terminate(nil) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+        let environment = ProcessInfo.processInfo.environment, home = self.home
+        let watcher = MissedWatcher(projects: MissedWatcher.projectsFolder(environment: environment), seen: home.seen,
+                                    settings: { home.settings }, tell: { message in DispatchQueue.main.async { Notifier.post(message) } })
+        watcher.start(every: environment["READLOCK_MISSED_SECONDS"].flatMap(Double.init) ?? 60)
+        self.watcher = watcher
         log("started")
         if SystemLock.lockFunction == nil, SystemLock.asksForPasswordImmediately() == false {
             Notifier.post("macOS doesn't ask for your password right after the display sleeps, so Ctrl-Cmd-Q won't lock your Mac while ReadLock is up. Change it in System Settings, Lock Screen.")

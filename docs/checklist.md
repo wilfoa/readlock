@@ -13,4 +13,7 @@ Debug builds only: every lock ends by itself after at most 120 seconds, and at o
 | 7 | VoiceOver (Cmd-F5) while locked, after turning off its welcome window | VoiceOver starts and reads the lock | |
 | 8 | Restart Mac, with an unsaved TextEdit window open | TextEdit asks about saving. Cancel it: the lock returns within a minute | |
 | 9 | A lock waiting for a real call to end | It locks once the call ends | |
-| 10 | Uninstall | ReadLock, its plugin and its login item are gone | |
+| 10 | Install, then have Claude write a 100-word `test-design.md` in a scratch project | A warning, a lock of about 26 seconds, Approve, and Claude continues | |
+| 11 | A Claude session started before installing writes a spec | A notification that ReadLock didn't hear from that session | |
+| 12 | The reading screen with `--window`, on the design and on the plan | Every word is there, the keyboard works alone, VoiceOver reads the time left | |
+| 13 | Uninstall | ReadLock, its plugin and its login item are gone, and it asks before deleting the history | |
