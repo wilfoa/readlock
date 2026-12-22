@@ -1,0 +1,127 @@
+"""Starts the debug app with a stand-in lock and a temporary data folder, then runs the real helper against it.
+Build first: scripts/build.sh debug"""
+import json, os, pathlib, shutil, signal, socket, subprocess, sys, tempfile, time, unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+APP = ROOT / "build/ReadLock.app/Contents/MacOS/ReadLockApp"
+HELPER = ROOT / "build/ReadLock.app/Contents/MacOS/readlock"
+
+class App(unittest.TestCase):
+    def setUp(self):
+        self.home = pathlib.Path(tempfile.mkdtemp(prefix="rl", dir="/tmp")); self.addCleanup(shutil.rmtree, self.home, True)
+        self.work = self.home / "work"; self.work.mkdir()
+        self.settings(warningSeconds=0.5)
+        self.doc = self.work / "x-design.md"; self.doc.write_text("A short design with a handful of words in it.\n")
+        self.env = {**os.environ, "READLOCK_HOME": str(self.home), "READLOCK_NOTIFY_LOG": str(self.home / "notified"), "CLAUDE_CODE_ENTRYPOINT": "cli"}
+        self.apps = []
+
+    def tearDown(self):
+        for p in self.apps:
+            if p.poll() is None: p.kill()
+            p.wait()
+
+    def settings(self, **values):
+        (self.home / "settings.json").write_text(json.dumps({"excludedFolders": [], "excludedPrefixes": [], **values}))
+
+    def start_app(self, verdict="approved", seconds=1):
+        p = subprocess.Popen([str(APP), "--auto", verdict, str(seconds)], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.apps.append(p)
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            try:
+                with socket.socket(socket.AF_UNIX) as s: s.connect(str(self.home / "readlock.sock")); return p
+            except OSError: time.sleep(0.05)
+        self.fail("the app never opened its socket")
+
+    def event(self, name, **fields):
+        return json.dumps({"session_id": "s1", "hook_event_name": name, "cwd": str(self.work), **fields})
+
+    def note(self):
+        subprocess.run([str(HELPER), "hook"], input=self.event("PostToolUse", tool_name="Write", tool_input={"file_path": str(self.doc)}),
+                       env=self.env, text=True, check=True)
+
+    def stop(self):
+        start = time.monotonic()
+        r = subprocess.run([str(HELPER), "hook"], input=self.event("Stop"), capture_output=True, text=True, env=self.env, timeout=60)
+        return r, time.monotonic() - start
+
+    def stop_in_background(self):
+        p = subprocess.Popen([str(HELPER), "hook"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=self.env)
+        p.stdin.write(self.event("Stop")); p.stdin.close()
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait(), p.stdout.close()))
+        return p
+
+    def log(self):
+        f = self.home / "app.log"
+        return f.read_text() if f.exists() else ""
+
+    def wait_for_log(self, text, limit=10):
+        end = time.monotonic() + limit
+        while text not in self.log():
+            self.assertLess(time.monotonic(), end, f"no '{text}' in the app's log:\n{self.log()}"); time.sleep(0.05)
+
+    def history(self):
+        return json.loads((self.home / "history.json").read_text())
+
+    def test_an_unreviewed_document_is_held_until_the_lock_finishes(self):
+        self.start_app("approved", 1); self.note()
+        r, took = self.stop()
+        self.assertEqual(json.loads(r.stdout)["decision"], "block")
+        self.assertGreater(took, 1.4)
+        self.assertEqual(self.history()[str(self.doc)]["outcome"], "approved")
+
+    def test_closing_gives_no_verdict_and_counts_as_reviewed(self):
+        self.start_app("none", 0.5); self.note()
+        r, _ = self.stop()
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertEqual(self.history()[str(self.doc)]["outcome"], "closed")
+
+    def test_a_reviewed_document_passes_at_once(self):
+        self.start_app("approved", 1); self.note(); self.stop()
+        self.note()
+        r, took = self.stop()
+        self.assertEqual(r.stdout, ""); self.assertLess(took, 1)
+
+    def test_a_small_change_only_notifies(self):
+        self.start_app("approved", 1); self.note(); self.stop()
+        self.doc.write_text(self.doc.read_text() + "\nOne more line.\n"); self.note()
+        r, took = self.stop()
+        self.assertEqual(r.stdout, ""); self.assertLess(took, 1)
+        self.assertIn("x-design.md changed by 3 words", (self.home / "notified").read_text())
+
+    def test_a_document_deleted_during_the_warning_is_not_locked(self):
+        self.settings(warningSeconds=2); self.start_app("approved", 1); self.note()
+        p = self.stop_in_background()
+        self.wait_for_log("warn"); self.doc.unlink()
+        self.assertEqual(p.stdout.read(), ""); p.wait(timeout=10)
+        self.assertEqual(p.returncode, 0)
+        self.assertNotIn("lock x-design.md", self.log())
+
+    def test_killing_the_app_while_the_helper_waits_lets_claude_carry_on(self):
+        app = self.start_app("approved", 30); self.note()
+        p = self.stop_in_background()
+        self.wait_for_log("lock x-design.md")
+        app.kill(); start = time.monotonic()
+        self.assertEqual(p.stdout.read(), ""); p.wait(timeout=5)
+        self.assertEqual(p.returncode, 0); self.assertLess(time.monotonic() - start, 1)
+
+    def test_a_lock_cut_short_by_a_restart_counts_as_skipped(self):
+        app = self.start_app("approved", 30); self.note()
+        p = self.stop_in_background()
+        self.wait_for_log("lock x-design.md")
+        app.send_signal(signal.SIGKILL); app.wait(); p.wait(timeout=5)
+        self.start_app("approved", 1)
+        self.wait_for_log("skipped x-design.md")
+        self.assertEqual(self.history()[str(self.doc)]["outcome"], "skipped")
+        self.note()
+        r, took = self.stop()
+        self.assertEqual(r.stdout, ""); self.assertLess(took, 1)
+
+    def test_only_one_copy_runs(self):
+        self.start_app()
+        second = subprocess.run([str(APP), "--auto", "none", "1"], env=self.env, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(second.returncode, 0)
+        self.assertIn("already running", second.stderr)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -17,7 +17,7 @@ public enum Action: Equatable, Sendable {
 
 /// Decides when to warn and lock. Holds no clock of its own: every event says what time it is.
 public struct Coordinator: Sendable {
-    let settings: Settings
+    var settings: Settings
     let calendar: Calendar
     var queue: [Job] = []
     var warning: (job: Job, until: Date)?
@@ -34,7 +34,13 @@ public struct Coordinator: Sendable {
         self.calendar = calendar
     }
 
+    public mutating func update(_ settings: Settings) { self.settings = settings }
     public var isLocked: Bool { locked != nil }
+    public var isWarning: Bool { warning != nil }
+    public var waiting: Int { queue.count }
+    public func minutesLocked(at now: Date) -> Int {
+        Int((lockedToday + (locked.map { now.timeIntervalSince($0.since) } ?? 0)) / 60)
+    }
 
     public mutating func handle(_ event: Event, at now: Date) -> [Action] {
         rollDay(now)

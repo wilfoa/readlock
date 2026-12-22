@@ -8,7 +8,9 @@ public func runHook(_ data: Data, environment: [String: String], now: Date = Dat
     case "PostToolUse":
         note(input, settings: home.settings, notes: home.notes, now: now)
         return nil
-    case "Stop", "PreToolUse" where input.tool_name == "AskUserQuestion":
+    case "Stop":
+        return ask(input, home: home, environment: environment, now: now)
+    case "PreToolUse" where input.tool_name == "AskUserQuestion":
         return ask(input, home: home, environment: environment, now: now)
     default:
         return nil
@@ -51,12 +53,17 @@ func ask(_ input: HookInput, home: Home, environment: [String: String], now: Dat
     return hookOutput(event: input.hook_event_name, verdict: verdict, documents: documents)
 }
 
-/// A notification at most once an hour. $READLOCK_NOTIFY_LOG collects them instead, for tests.
+/// A notification at most once an hour.
 func warn(_ message: String, home: Home, environment: [String: String], now: Date) {
     let stamp = home.folder.appending(path: "last-warning")
     if let at = try? stamp.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, now.timeIntervalSince(at) < 3600 { return }
     home.makeFolder()
     try? Data().write(to: stamp)
+    postNotification(message, environment: environment)
+}
+
+/// A macOS notification. $READLOCK_NOTIFY_LOG collects them instead, for tests.
+public func postNotification(_ message: String, environment: [String: String] = ProcessInfo.processInfo.environment) {
     if let log = environment["READLOCK_NOTIFY_LOG"] {
         let fd = open(log, O_WRONLY | O_CREAT | O_APPEND, 0o600)
         if fd >= 0 { _ = writeAll(fd, Data((message + "\n").utf8)); close(fd) }

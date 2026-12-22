@@ -12,3 +12,4 @@ spikes/lock/build/
 .worktrees/
 __pycache__/
 .build/
+build/

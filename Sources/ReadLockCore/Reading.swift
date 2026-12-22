@@ -1,0 +1,30 @@
+import Foundation
+
+/// One document as the lock shows it: its text when the lock started, and the passages to review (nil means all of it).
+public struct Reading: Codable, Equatable, Sendable {
+    public let path: String
+    public let text: String
+    public let changed: Set<Int>?
+
+    public init(path: String, text: String, changed: Set<Int>?) {
+        self.path = path; self.text = text; self.changed = changed
+    }
+
+    /// Words to read: the whole document, or only the changed passages.
+    public var words: Int {
+        guard let changed else { return wordCount(text) }
+        return passages(in: text).filter { changed.contains($0.id) }.reduce(0) { $0 + $1.words }
+    }
+
+    public var name: String { URL(fileURLWithPath: path).lastPathComponent }
+}
+
+/// What a document needs right now, read fresh from disk. Nil if it's gone or needs no lock.
+public func reading(_ path: String, history: History) -> Reading? {
+    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+    switch history.review(for: path, text: text) {
+    case .full: return Reading(path: path, text: text, changed: nil)
+    case .changes(let passages): return Reading(path: path, text: text, changed: passages)
+    case .none, .notify: return nil
+    }
+}
