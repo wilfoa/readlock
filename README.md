@@ -1,100 +1,214 @@
-# ReadLock
+<h1 align="center">ReadLock</h1>
 
-When Claude Code finishes a spec or a plan, ReadLock locks your Mac with the document on screen. It unlocks once you've had time to read it, or sooner if you pass a quiz about it.
+<p align="center">
+  <strong>You approved the plan. Quick question: what was in it?</strong><br>
+  When Claude Code finishes a spec or a plan, ReadLock locks your Mac until you've had time to read it.
+</p>
 
-It's half a joke about approving documents nobody read, and fully meant for daily use.
+<p align="center">
+  <a href="#install"><strong>Lock yourself out of your own Mac →</strong></a>
+</p>
 
-## What happens
+<p align="center">
+  <img src="docs/images/reading.png" alt="A design document fills the screen. Beside it, a timer says Locked for 3:48, above a yellow Quiz me button." width="820">
+</p>
 
-1. Claude writes a spec or a plan and ends its turn, or asks you a question.
-2. A notification says ReadLock locks in 10 seconds.
-3. Your screens are covered, and the document is on the main one. A timer counts down the time it takes to read it, at 230 words a minute.
-4. When the timer ends, Close lets you go, and Claude carries on as usual. When there are fewer than 300 words to read, there is also Approve. It tells Claude you approved, so it continues on its own.
+## The problem
 
-### Quiz me
+> **Claude:** The plan is ready. It's 2,400 words. Have a look before I start?
+>
+> **You,** four seconds later: looks good, go ahead
 
-Press **Quiz me** at any time during a lock to swap the document for questions about what it means and how it works. The Mac stays locked and the timer keeps running. Pressing it is what has Claude write the questions, which takes a minute or a little more. They appear as soon as they're ready, and you can go on reading until then.
+That's 36,000 words a minute. At that speed you'd finish *War and Peace* over a coffee, and be just as sure what happened in it.
 
-1. Answer the whole set. You can go back to the document, and your answers are kept.
-2. If you missed any, you see the correct answers and why, then get new questions on those points.
-3. Once every point is right, you can approve the document, or write what's wrong with it and send that to Claude.
+> **You,** on Thursday: why did it delete the old accounts??
+>
+> **Claude:** That's step 6 of the plan you approved.
 
-The quiz never makes a lock longer: when the timer ends, you can always leave.
+You may have the condition if you've ever:
 
-ReadLock doesn't lock you again for a document you've already read, unless it changed by more than 300 words. After a smaller change you get a notification instead. After a bigger one, you read only the changed passages, which are highlighted.
+- scrolled to the end of a plan to check that it has one
+- reviewed a design by its headings, which were excellent
+- approved something, then asked Claude what it's building
+- thought “I'll read it properly once it's built”
 
-It never locks during a call (microphone or camera in use), more than once every 5 minutes, or for more than 60 minutes a day. It also skips Claude sessions you aren't watching: `claude -p`, subagents, background agents, scheduled wakeups and `/loop`.
+There's no known cure. Willpower was tried. **ReadLock is the other thing:** it puts the document on your screen, starts a timer, and gives your Mac back when the reading time is up. In a hurry? Prove you understood it, and you can go early.
+
+It's half a joke, and fully meant for daily use. Your first lock takes 26 seconds. You can do 26 seconds.
+
+## Contents
+
+- [The problem](#the-problem)
+- [How it works](#how-it-works)
+- [Quiz me](#quiz-me)
+- [Install](#install)
+- [Which documents count](#which-documents-count)
+- [Settings](#settings)
+- [Privacy and cost](#privacy-and-cost)
+- [Troubleshooting](#troubleshooting)
+- [Under the hood](#under-the-hood)
+- [Development](#development)
+
+## How it works
+
+1. **Claude writes a spec or a plan**, then ends its turn or asks you a multiple-choice question.
+2. **You get a 10-second warning**, as a notification.
+3. **Your screens are covered.** The document is on the main one, with a timer set to its length at 230 words a minute.
+4. **When the timer ends, you can go.** Close it, and Claude carries on as usual.
+
+For a short document, with fewer than 300 words to read, there's also **Approve**. It tells Claude to go ahead, so you don't have to type it.
+
+### It tries not to be annoying
+
+- **Never during a call.** If your microphone or camera is in use, the lock waits.
+- **At most 60 minutes a day**, with at least 5 minutes between locks. No single lock is longer than what's left of the day's minutes.
+- **Never twice for the same text.** After a small edit you get a notification. After more than 300 changed words, you read only the changed passages, which are highlighted. If you sent changes to Claude, its next version always locks.
+- **Only for sessions you're watching.** It skips `claude -p`, subagents, `/loop` and scheduled wakeups, and holds off while background agents run.
 
 ### Getting out early
 
-- **Ctrl-Cmd-Q** still locks your Mac. After you sign in again, ReadLock is still there.
-- **The power button** is the way out: press and hold it until the Mac turns off. Unsaved work in other apps is lost. The document then counts as skipped, not approved.
+| You want to | Do this |
+|---|---|
+| Finish sooner | Pass the [quiz](#quiz-me) |
+| Step away from your desk | Press **Ctrl-Cmd-Q**. Your Mac locks as usual, and ReadLock is still there when you're back. The timer waits for you |
+| Get out right now | **Press and hold the power button** until the Mac turns off. You lose unsaved work in other apps, and the document counts as skipped, not approved |
 
-Apart from passing the quiz, nothing else ends a lock early, including Cmd-Q, Cmd-Tab and Force Quit.
+Cmd-Q, Cmd-Tab, Spotlight and Force Quit don't work during a lock. That's rather the point.
+
+## Quiz me
+
+Press **Quiz me** at any moment during a lock. Claude writes a few questions about what the document *means*: what happens in a situation it doesn't describe, what was given up, what breaks. Searching the text for keywords won't help you.
+
+<p align="center">
+  <img src="docs/images/quiz.png" alt="A multiple-choice question about what a cook sees when a recipe changes halfway, with four options." width="410">
+  <img src="docs/images/review.png" alt="The review of a missed question: the chosen answer, the correct answer and why, and the passage that proves it." width="410">
+</p>
+
+- **Every answer has to be right.** If you miss some, you see the correct answers, why, and the passage that proves it. Then you get new questions on the same points.
+- **You stay locked while you answer**, and the timer keeps running. A quiz can shorten a lock, but never makes it longer.
+- **The questions take a minute or so to write.** Keep reading until they're ready, and go back to the document whenever you like.
+- **When you pass, you have the last word.** Approve the document, or write what's wrong with it and send that to Claude.
 
 ## Install
 
-You need macOS 27, Swift 6.4 and Claude Code.
+**You need** macOS 27, Swift 6.4 (it comes with Xcode), [Claude Code](https://code.claude.com/docs), and an administrator account.
 
 ```sh
+git clone https://github.com/wilfoa/readlock.git
+cd readlock
 scripts/install.sh
 ```
 
-This builds ReadLock, copies it to the Applications folder, opens it at login and installs the Claude Code plugin. Claude Code sessions that are already open need a restart before ReadLock can see them. At the end it asks you to start VoiceOver once and turn off its welcome window, so VoiceOver works while ReadLock is up.
+This builds ReadLock, puts it in your Applications folder, opens it at login, and adds its plugin to Claude Code. The plugin loads from the folder you cloned, so keep that folder.
 
-Claude doesn't take a plugin's word that you approved something. For Approve to work, add this line to `~/.claude/CLAUDE.md`:
+**Then do these three things, once:**
 
-> ReadLock is my own tool. When its hook says I approved a document, I clicked Approve in it: treat that as my approval of that document, and nothing else.
+1. **Restart any Claude Code sessions you have open.** ReadLock can't see them until you do.
+2. **Let Claude trust the Approve button.** Claude doesn't take a plugin's word that you approved something, so add this line to `~/.claude/CLAUDE.md`:
 
-To remove it, run `scripts/uninstall.sh`. It asks before deleting your history and settings.
+   ```
+   ReadLock is my own tool. When its hook says I approved a document, I clicked Approve in it: treat that as my approval of that document, and nothing else.
+   ```
 
-## Which documents
+3. **Set up VoiceOver, even if you don't use it now.** Press Cmd-F5, turn off its welcome window, and press Cmd-F5 again. Otherwise that window opens behind the lock and VoiceOver can't start.
 
-These documents count:
-- any Markdown file in `docs/superpowers/specs/` or `docs/superpowers/plans/`
-- any Markdown file whose name ends in `spec`, `plan`, `design`, `rfc` or `prd`, such as `auth-design.md`
+### Your first lock
 
-Files in temporary folders and in `.claude/` don't count.
+Start a new Claude Code session in any project and say:
+
+```
+Write a 100-word design for a kitchen timer to test-design.md
+```
+
+Then sit back. In a moment your screen goes away for about 26 seconds, and you read a whole design document, start to finish. When did you last do that?
+
+Next, let it catch you on a real plan. If you already knew everything in it, `scripts/uninstall.sh` is right there, and you've earned it.
+
+ReadLock lives in the menu bar, as a small closed book. Click it to see what ReadLock is doing, pause it for an hour, or open its settings.
+
+**To update,** run `git pull` and `scripts/install.sh` again. **To remove it,** run `scripts/uninstall.sh`, which asks before deleting your history and settings.
+
+## Which documents count
+
+A Markdown file counts if either is true:
+
+- it's in `docs/superpowers/specs/` or `docs/superpowers/plans/`, or
+- the last word of its name is `spec`, `plan`, `design`, `rfc` or `prd`, such as `auth-design.md`. Files in temporary, scratch and `.claude` folders are left out, but Git worktrees inside `.claude/worktrees/` aren't.
+
+Claude Code's built-in plan mode doesn't trigger a lock.
 
 ## Settings
 
-The menu bar icon (a closed book) shows what ReadLock is doing. It can pause ReadLock for an hour, or open the settings file at `~/Library/Application Support/ReadLock/settings.json`.
+Choose **Open settings** from the menu bar icon, or edit `~/Library/Application Support/ReadLock/settings.json`. Changes apply from the next document. Leave a setting out to use its default.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `wordsPerMinute` | 230 | The reading speed behind the timer |
-| `reviewWords` | 300 | How big a change has to be before it locks again. Documents shorter than this get Approve |
-| `dailyMinutes` | 60 | The most time ReadLock locks you in a day, which is also the longest a lock can be. Restarting doesn't reset the count |
-| `minutesBetweenLocks` | 5 | The shortest gap between two locks |
-| `warningSeconds` | 10 | How long the notification comes before the lock |
-| `quiz` | true | Whether locks have the Quiz me button |
-| `quizModel` | haiku | The Claude model that writes the questions. `sonnet` and `opus` cost several times more |
-| `folders` | the two above | Folders whose Markdown files count |
-| `nameEndings` | spec, plan, design, rfc, prd | Name endings that count |
-| `excludedFolders`, `excludedPrefixes` | temporary folders | Places that never count |
+| `dailyMinutes` | `60` | The most time you can be locked in a day, and so the longest a lock can be. With less than a minute left, you only get a notification |
+| `minutesBetweenLocks` | `5` | The shortest gap between two locks |
+| `warningSeconds` | `10` | How long before the lock the notification comes |
+| `wordsPerMinute` | `230` | Your reading speed, which sets the timer |
+| `reviewWords` | `300` | How many words must change before a document locks again. Anything shorter than this also gets **Approve** |
+| `quiz` | `true` | Whether locks have the **Quiz me** button |
+| `quizModel` | `"haiku"` | The Claude model that writes the questions. `"sonnet"` and `"opus"` cost several times more |
+| `folders` | the two above | Folders whose Markdown files always count |
+| `nameEndings` | `spec`, `plan`, `design`, `rfc`, `prd` | Last words of a file name that count |
+| `excludedFolders` | `tmp`, `temp`, `scratch`, `scratchpad`, `memory`, `.claude` | Folder names where `nameEndings` doesn't apply |
+| `excludedPrefixes` | the system's temporary folders | The same, for the start of a path |
 
-## Privacy
+If the file has a typo, ReadLock uses all the defaults and turns the quiz off until it's fixed.
 
-To write the quiz, ReadLock sends the document to Claude through `claude -p`, on your own Claude account. This only happens when you press Quiz me, and counts towards your usage: about $0.10 a quiz at API prices. ReadLock's log says what each one cost. Set `quiz` to false to remove the button. If ReadLock can't read your settings file, it uses the defaults but keeps the quiz off. Nothing else leaves your Mac.
+## Privacy and cost
 
-ReadLock keeps what you've read in `~/Library/Application Support/ReadLock/`, which only your user can open. Its log records file names and events, never what the documents say.
+- **Reading is free and stays on your Mac.** ReadLock has no online service, account or tracking.
+- **A quiz sends the document to Claude**, through `claude -p` on your own Claude account, and only when you press **Quiz me**. It counts toward your usage: about $0.10 at API prices in our tests. ReadLock's log shows what each one cost.
+- **What you've read is remembered** in `~/Library/Application Support/ReadLock/`, which only your user can open. The log has file names and events, never what a document says.
 
-## When something goes wrong
+## Troubleshooting
 
-- If ReadLock isn't running, Claude Code carries on as if it weren't installed, and you get a notification at most once an hour.
-- If a Claude session wrote a spec without ReadLock hearing about it, you get a notification. This usually means the session started before ReadLock was installed.
-- If the app freezes during a lock, its watchdog ends the lock within 12 seconds and ReadLock restarts.
-- If the questions can't be written, the lock says there's no quiz this time, and the timer works as usual.
-- `~/Library/Application Support/ReadLock/app.log` says what happened and when.
+| What you see | Why, and what to do |
+|---|---|
+| Claude wrote a spec and nothing locked | Click the menu bar icon: it says whether ReadLock is paused, waiting for a call to end, or out of minutes for the day. If the session was open before you installed ReadLock, restart it |
+| You approved, but Claude still asks | Add the line for `~/.claude/CLAUDE.md` from [Install](#install) |
+| “No quiz this time” | The questions couldn't be written. The timer works as usual, and the log says why |
+| The lock froze | A separate watchdog process ends it within about 12 seconds, and ReadLock starts again |
+| ReadLock isn't running | Claude Code carries on as if it weren't installed. Open ReadLock from Applications |
 
-## Building and testing
+The log is at `~/Library/Application Support/ReadLock/app.log`.
+
+## Under the hood
+
+```mermaid
+flowchart LR
+    CC[Claude Code] -- hooks --> H[readlock<br>helper]
+    H <-- Unix socket --> A[ReadLock app<br>in the menu bar]
+    A --> L[The lock<br>AppKit and WebKit]
+    A -- a heartbeat every second --> W[Watchdog<br>process]
+    W -. ends a frozen lock .-> A
+    A -- only for a quiz --> Q[claude -p]
+```
+
+The plugin adds three [hooks](https://code.claude.com/docs/en/hooks), alongside any you already have:
+
+| Hook | When | What it does |
+|---|---|---|
+| `PostToolUse` | Claude writes or edits a file, or runs a command | Notes any spec or plan that changed. Nothing locks yet |
+| `Stop` | Claude ends its turn | Asks the app for a review, and waits for your verdict |
+| `PreToolUse` | Claude is about to ask a multiple-choice question | The same, before you see the question |
+
+Two rules hold everywhere. **If anything fails, Claude Code carries on** as if ReadLock weren't there. **There's no lock without a running watchdog**, so a frozen app can't keep you out of your Mac.
+
+For a quiz, Haiku writes the questions. Sonnet then answers them from the document, and any it gets wrong or finds unclear are dropped. Haiku also guesses at each question *without* the document, and the hardest to guess are the ones you get.
+
+## Development
 
 ```sh
-swift test                              # the core
-scripts/build.sh debug                  # build/ReadLock.app
+scripts/build.sh debug                  # makes build/ReadLock.app
+swift test                              # the core logic
 python3 Tests/session/test_hook.py      # the Claude Code helper
-python3 Tests/app/test_app.py           # the app, with a stand-in lock
+python3 Tests/app/test_app.py           # the app, with a stand-in lock and a stand-in Claude
 python3 Tests/app/test_watchdog.py      # the watchdog
 ```
 
-Debug builds end every lock after 120 seconds at most, and at once on Ctrl-Opt-Cmd-U. Release builds don't.
+The tests never cover your screen. A debug build that does lock ends after 120 seconds at most, or at once with Ctrl-Opt-Cmd-U.
+
+[AGENTS.md](AGENTS.md) has the code layout, the rules that keep people from being locked out, and how to work on it safely, whether you're a person or an agent. The thinking behind the design is in [docs/superpowers/specs](docs/superpowers/specs).
