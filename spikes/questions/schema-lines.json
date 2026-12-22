@@ -1,0 +1,5 @@
+{"type":"object","additionalProperties":false,"required":["why_stated","questions"],
+ "properties":{
+  "why_stated":{"type":"boolean","description":"Does the document itself say why this work is being done?"},
+  "questions":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["topic","question","answers"],
+    "properties":{"topic":{"enum":["what","why","change","risk"]},"question":{"type":"string"},"answers":{"type":"array","items":{"type":"string"}}}}}}}

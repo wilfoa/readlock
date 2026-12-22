@@ -11,3 +11,4 @@ spikes/lock/build/
 .claude/worktrees/
 .worktrees/
 __pycache__/
+.build/

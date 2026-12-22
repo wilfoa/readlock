@@ -129,10 +129,10 @@ A `PostToolUse` hook notes each matching file as Claude or a subagent writes it.
 
 It does not lock when: **(call)**
 
-- Background work is still running in that session, such as a reviewer reading the spec. It waits until the session is really done.
+- Background agents, workflows and similar work are still running in that session, such as a reviewer reading the spec. It waits until the session is really done. Background shell commands, such as a dev server, don't count, or a session with one running would never lock. **(call, approved with the build plan)**
 - The microphone or camera is in use. The lock waits until the call ends.
 - The session has no person in it, such as `claude -p` or a scheduled run.
-- A ralph-loop is running in that session.
+- A ralph-loop is running in that session, or it has a scheduled wakeup, such as `/loop`. **(call, approved with the build plan)**
 - You escaped this version by restarting. It counts as skipped, not approved.
 
 If several sessions finish documents together, they queue, with five minutes between locks. If one turn produces several documents, that's one lock: you review them one after another, and Claude gets all the verdicts together. **(call)**
@@ -173,8 +173,8 @@ Full-screen windows on every display, using the AppKit presentation options that
 A "Restart Mac" button asks for confirmation, then restarts normally. The lock lifts so you can answer other apps' save prompts. If the Mac hasn't restarted within a minute, for example because an app cancelled it, the lock returns where it left off. **(call)** 
 macOS's own screen lock, VoiceOver and other accessibility features must keep working:
 
-- **Screen lock.** macOS ignores Ctrl-Cmd-Q while ReadLock's lock is up, but the shortcut reaches the app. ReadLock catches it and locks the Mac, for example by putting the display to sleep. That only locks if macOS asks for a password immediately, as Amir's Mac does. ReadLock checks that setting and warns you if it's off. **(call)**
-- **VoiceOver.** On Amir's Mac, Cmd-F5 opened VoiceOver's first-time welcome window behind the lock, so VoiceOver never started. The build plan has to solve this, for example by sorting out that window when ReadLock is set up.
+- **Screen lock.** macOS ignores Ctrl-Cmd-Q while ReadLock's lock is up, but the shortcut reaches the app. ReadLock catches it and locks the Mac with macOS's own lock function, `SACLockScreenImmediate`. It's undocumented, so if it's missing ReadLock puts the display to sleep instead. That only locks if macOS asks for a password immediately, as Amir's Mac does, so ReadLock checks that setting and warns you if it's off. **(call, approved with the build plan)**
+- **VoiceOver.** On Amir's Mac, Cmd-F5 opened VoiceOver's first-time welcome window behind the lock, so VoiceOver never started. Setup solves this: you open VoiceOver once, unlocked, and turn that window off. **(call, approved with the build plan)**
 
 System shortcuts can still open things behind the lock. They don't let you out, but they're waiting when it ends. The build plan has to check that nothing you type while locked reaches them. **(call)**
 
