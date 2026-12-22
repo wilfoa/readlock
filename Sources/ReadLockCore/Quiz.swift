@@ -57,7 +57,19 @@ public func pointCount(words: Int) -> Int { words < 300 ? 3 : words < 1500 ? 4 :
 /// Every answer has to be right, so what counts is the chance of guessing the whole set: take the points that are hardest to guess.
 public func choosePoints(_ points: [QuizPoint], want: Int) -> [QuizPoint] {
     func ease(_ p: QuizPoint) -> Double { zip(p.questions, [1, 0.5]).reduce(0) { $0 + $1.0.guess * $1.1 } }
-    return Array(points.sorted { ease($0) < ease($1) }.prefix(want))
+    var chosen: [QuizPoint] = [], spare: [QuizPoint] = []
+    for p in points.sorted(by: { ease($0) < ease($1) }) {
+        if chosen.contains(where: { sharePassage($0, p) }) { spare.append(p) } else { chosen.append(p) }
+    }
+    // Fewer than three are too easy to guess, even if they give each other away a little.
+    return Array((chosen + spare.prefix(max(0, 3 - chosen.count))).prefix(want))
+}
+
+/// Whether two points are proved by the same passage. Asked together, one would give away the other.
+private func sharePassage(_ a: QuizPoint, _ b: QuizPoint) -> Bool {
+    func quotes(_ p: QuizPoint) -> [String] { p.questions.flatMap(\.quotes).map { " " + plainWords($0).joined(separator: " ") + " " } }
+    let others = quotes(b)
+    return quotes(a).contains { q in others.contains { $0.contains(q) || q.contains($0) } }
 }
 
 /// Where the quiz stands. You pass once every point has been answered right. You never see a question twice.

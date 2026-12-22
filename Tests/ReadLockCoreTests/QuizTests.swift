@@ -9,7 +9,7 @@ func question(_ text: String = "An export breaks at noon. When does it run next?
     Question(text: text, options: options, right: right, why: "It waits.", mistakes: ["a", "", "c", "d"], quotes: quotes, guess: guess)
 }
 func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
-    QuizPoint(point: name, kind: "mechanism", questions: [question("\(name) one", guess: guess), question("\(name) two", guess: guess)])
+    QuizPoint(point: name, kind: "mechanism", questions: [question("\(name) one", quotes: ["about \(name)"], guess: guess), question("\(name) two", quotes: ["about \(name)"], guess: guess)])
 }
 
 @Suite struct QuestionTests {
@@ -43,6 +43,19 @@ func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
     @Test func theHardestToGuessAreChosen() {
         let chosen = choosePoints([point("easy", guess: 0.9), point("hard", guess: 0.1), point("mid", guess: 0.4)], want: 2)
         #expect(chosen.map(\.point) == ["hard", "mid"])
+    }
+
+    @Test func pointsThatRestOnTheSamePassageArentAskedTogether() {
+        func on(_ name: String, _ quotes: [String], _ guess: Double) -> QuizPoint {
+            QuizPoint(point: name, kind: "mechanism", questions: [question("\(name) one", quotes: quotes, guess: guess), question("\(name) two", quotes: quotes, guess: guess)])
+        }
+        let limit = on("limit", ["At most 60 minutes a day, then only a notification."], 0.1)
+        let same = on("limit again", ["at most 60 minutes a day"], 0.2)
+        let other = on("fax", ["Reports are never faxed."], 0.8)
+        #expect(choosePoints([limit, same, other], want: 2).map(\.point) == ["limit", "fax"])
+        let more = on("mail", ["Mail goes out at noon."], 0.9)
+        #expect(choosePoints([limit, same, other, more], want: 4).map(\.point) == ["limit", "fax", "mail"])     // one fewer beats one given away
+        #expect(choosePoints([limit, same, other], want: 3).map(\.point) == ["limit", "fax", "limit again"])    // but fewer than three are too easy to guess
     }
 }
 

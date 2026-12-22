@@ -13,7 +13,7 @@ Amir finished reading a real spec and plan, then sat locked until the timer ran 
 3. Press it at any time. You answer the whole set, one question at a time, and hear nothing about right or wrong until the end. You can go back to the document; your answers are kept and the timer keeps running. **(call)**
 4. **All right:** you've passed.
 5. **Any wrong:** you see only those. Each shows your answer and what's wrong with it, the correct answer and why, and the passages that prove it. Then you get a new question on each of those points.
-6. **Wrong again on a point:** the same review, then ReadLock writes fresh questions on what's left. That takes a minute or two, while you're back at the document. This is what stops random clicking: guessing your way through both prepared sets works about 2 times in 100 with five points. **(call)**
+6. **Wrong again on a point:** the same review, then ReadLock writes fresh questions on what's left. That takes a minute or two, while you read the document or wait on the quiz screen. This is what stops random clicking: guessing your way through both prepared sets works about 2 times in 100 with five points. **(call)**
 
 After passing, one last question: "Is anything missing, or not what you wanted?" Leave it empty and **Approve**, or write something and **Send to Claude**. This keeps the second goal, checking that the plan fits what you wanted. **(call)**
 

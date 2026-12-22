@@ -51,7 +51,7 @@ import WebKit
         }
     }
 
-    /// --check-quiz <seconds> <approve|changes|fresh|wait> <file>...: plays the quiz in the hidden page. Expects a stand-in claude whose right options say "The right one".
+    /// --check-quiz <seconds> <approve|changes|fresh|wait|write> <file>...: plays the quiz in the hidden page. Expects a stand-in claude whose right options say "The right one".
     func runQuiz(seconds: Double, scenario: String, paths: [String]) {
         let maker = QuizMaker.make(PageCheck.readings(paths), settings: Settings(), log: { [weak self] in self?.step($0) })
         let view = reader.make(readings: maker.readings, seconds: seconds, quiz: maker) { [weak self] v in
@@ -82,6 +82,12 @@ import WebKit
             out["writing"] = await json(web, state)
             for m in ["{action: 'quiz'}", "{action: 'submit', picks: [0]}", "{action: 'approve'}", "{action: 'changes', note: 'x'}", "{action: 'close'}", "{action: 'next'}", "'junk'"] { await post(m) }
             out["early"] = verdicts
+            if scenario == "write" {        // with the real claude: what it wrote, and how long it took
+                let end = Date().addingTimeInterval(170)
+                while maker.quiz.phase == .writing, Date() < end { try? await Task.sleep(for: .milliseconds(200)) }
+                maker.start(); await picture("written")
+                print(String(decoding: try! JSONEncoder().encode(maker.quiz.set), as: UTF8.self)); exit(0)
+            }
             if scenario == "wait" {         // straight to the quiz, before it's written
                 await click("#quizme"); out["waiting"] = await json(web, state); await picture("waiting")
                 await until(.asking, 20); out["arrived"] = await json(web, state); out["verdicts"] = verdicts
