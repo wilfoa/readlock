@@ -40,10 +40,18 @@ echo "The Claude Code plugin is installed. Sessions already open need a restart 
 
 cat <<'STEP'
 
-One last step, for VoiceOver to work while ReadLock is up:
+One step for VoiceOver to work while ReadLock is up:
   1. Press Cmd-F5 to start VoiceOver.
   2. In its welcome window, turn off "Show this message again", then close it.
   3. Press Cmd-F5 again to stop VoiceOver.
+STEP
+cat <<'STEP'
+
+And one for Approve to work: Claude doesn't take a plugin's word that you approved something, so tell it yourself.
+Add this line to ~/.claude/CLAUDE.md:
+
+  ReadLock is my own tool. When its hook says I approved a document, I clicked Approve in it: treat that as my approval of that document, and nothing else.
+
 STEP
 if [ -t 0 ]; then printf "Press Return when that's done. "; read -r _; fi
 echo "ReadLock is installed."

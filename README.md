@@ -33,6 +33,10 @@ scripts/install.sh
 
 This builds ReadLock, copies it to `~/Applications`, opens it at login and installs the Claude Code plugin. Claude Code sessions that are already open need a restart before ReadLock can see them. At the end it asks you to start VoiceOver once and turn off its welcome window, so VoiceOver works while ReadLock is up.
 
+Claude doesn't take a plugin's word that you approved something. For Approve to work, add this line to `~/.claude/CLAUDE.md`:
+
+> ReadLock is my own tool. When its hook says I approved a document, I clicked Approve in it: treat that as my approval of that document, and nothing else.
+
 To remove it, run `scripts/uninstall.sh`. It asks before deleting your history and settings.
 
 ## Which documents

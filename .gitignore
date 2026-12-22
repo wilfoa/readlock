@@ -13,3 +13,6 @@ spikes/lock/build/
 __pycache__/
 .build/
 build/
+
+# Quiz questions about work documents. Never commit.
+spikes/quiz/out/

@@ -17,7 +17,7 @@ Debug builds only: every lock ends by itself after at most 120 seconds, and at o
 | 9a | Music playing through AirPods or a headset, no call | The menu says "Ready", not "microphone in use" | |
 | 9b | Let the display sleep for a minute during a lock, then wake it | The lock is still there, and the timer didn't run while the display slept | |
 | 9c | Ctrl-Cmd-Q with the Hebrew keyboard selected | The Mac locks, as with the English keyboard | |
-| 10 | Install, then have Claude write a 100-word `test-design.md` in a scratch project | A warning, a lock of about 26 seconds, Approve, and Claude continues | |
+| 10 | Install, then have Claude write a 100-word `test-design.md` in a scratch project | A warning, a lock of about 26 seconds, Approve, and Claude continues | Lock and Approve worked, 2026-12-22. Claude didn't accept the approval until ~/.claude/CLAUDE.md vouched for ReadLock; then 3 of 3 sessions continued |
 | 11 | A Claude session started before installing writes a spec | A notification that ReadLock didn't hear from that session | |
 | 12 | The reading screen with `--window`, on the design and on the plan | Every word is there, the keyboard works alone, VoiceOver reads the time left | |
 | 13 | Uninstall | ReadLock, its plugin and its login item are gone, and it asks before deleting the history | |
