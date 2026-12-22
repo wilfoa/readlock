@@ -372,6 +372,13 @@ class App(unittest.TestCase):
         self.start_app(args=["--auto", "changes", "1", "Use UTC"]); self.note(); r, _ = self.stop()
         self.assertIn("Use UTC", r.stdout); self.assertIn("block", r.stdout)
 
+    def test_a_test_copy_doesnt_hide_the_real_ones_menu_bar_icon(self):
+        # macOS remembers a hidden icon for every copy of ReadLock, the installed one too.
+        subprocess.run(["defaults", "delete", "local.readlock.ReadLock", "NSStatusItem VisibleCC Item-0"], capture_output=True)
+        p = self.start_app(); time.sleep(1); p.terminate(); p.wait(10); time.sleep(0.5)
+        saved = subprocess.run(["defaults", "read", "local.readlock.ReadLock", "NSStatusItem VisibleCC Item-0"], capture_output=True, text=True).stdout.strip()
+        self.assertNotEqual(saved, "0")
+
     def test_only_one_copy_runs(self):
         self.start_app()
         second = subprocess.run([str(APP), "--auto", "none", "1"], env=self.env, capture_output=True, text=True, timeout=10)

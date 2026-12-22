@@ -2,7 +2,7 @@ import AppKit
 
 /// The menu bar item: what ReadLock is doing, how much of today's limit is used, Pause, Open settings and Quit.
 @MainActor final class MenuBar: NSObject {
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    var item: NSStatusItem?
     let state = NSMenuItem(title: "Ready", action: nil, keyEquivalent: "")
     let today = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let pause = NSMenuItem(title: "Pause for an hour", action: #selector(pauseClicked), keyEquivalent: "")
@@ -13,17 +13,20 @@ import AppKit
 
     override init() {
         super.init()
-        item.button?.image = NSImage(systemSymbolName: "book.closed", accessibilityDescription: "ReadLock")
         let menu = NSMenu()
         menu.autoenablesItems = false
         state.isEnabled = false; today.isEnabled = false
         for i in [pause, settings, quit] { i.target = self }
         [state, today, .separator(), pause, settings, .separator(), quit].forEach(menu.addItem)
-        item.menu = menu
         #if DEBUG
         // Tests run several copies at once, and a click meant for the real ReadLock could pause one of them.
-        if ProcessInfo.processInfo.environment["READLOCK_NOTIFY_LOG"] != nil { item.isVisible = false }
+        // Don't hide the icon instead: macOS would remember that for the real one too.
+        if ProcessInfo.processInfo.environment["READLOCK_NOTIFY_LOG"] != nil { return }
         #endif
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = NSImage(systemSymbolName: "book.closed", accessibilityDescription: "ReadLock")
+        item.menu = menu
+        self.item = item
     }
 
     /// Called every second, so it only touches the menu when something changed.
