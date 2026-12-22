@@ -106,7 +106,7 @@ Both kinds of review cover only what changed: the changed passages are highlight
 
 The Claude that writes the questions also estimates the reading time. The app keeps the estimate between half and one and a half times the word count at 230 words a minute. If there's no estimate, it uses the word count. **(call)**
 
-There's no upper limit. Amir's median plan is about 14 minutes and the longest would be over two and a half hours. Play is the way out of those.
+A lock never lasts longer than what's left of the day's 60 minutes, and the lock says so when that's less than the reading time. Without that, a 94,000-word document would have locked the Mac for almost seven hours. (Amir, 2026-12-22)
 
 ## When it locks
 

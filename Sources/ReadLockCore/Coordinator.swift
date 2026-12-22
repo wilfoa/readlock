@@ -44,6 +44,9 @@ public struct Coordinator: Sendable {
     public var waiting: Int { queue.count }
     public func minutesLocked(at now: Date) -> Int { Int((lockedToday + upFor(now)) / 60) }
 
+    /// How long you can still be locked today, which is also the longest a lock can last.
+    public func secondsLeft(at now: Date) -> TimeInterval { max(0, settings.dailyMinutes * 60 - lockedToday - upFor(now)) }
+
     /// Time the lock that's up counts toward the day: at most its reading time, so time away from the Mac doesn't count.
     func upFor(_ now: Date) -> TimeInterval {
         guard let l = locked else { return 0 }
@@ -132,9 +135,9 @@ public struct Coordinator: Sendable {
         return waiting.map { .reply($0, verdict, shown: shown) }
     }
 
-    /// Counts the lock that's up, so a long one uses up the day too.
+    /// Counts the lock that's up, so a long one uses up the day too. Less than a minute isn't worth a lock.
     func usedUp(_ now: Date) -> Bool {
-        lockedToday + upFor(now) >= settings.dailyMinutes * 60
+        secondsLeft(at: now) < 60
     }
 
     mutating func rollDay(_ now: Date) {

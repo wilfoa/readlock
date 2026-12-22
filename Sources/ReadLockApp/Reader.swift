@@ -35,14 +35,14 @@ import WebKit
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.setAccessibilityLabel("ReadLock")
-        page = Reader.page(readings: readings, words: words, seconds: countdown.total, approve: canApprove)
+        page = Reader.page(readings: readings, words: words, seconds: countdown.total, approve: canApprove, settings: settings())
         web.loadHTMLString(page, baseURL: nil)
         self.web = web
         timer = mainTimer(every: 1) { [weak self] in self?.update() }
         return web
     }
 
-    static func page(readings: [Reading], words: Int, seconds: TimeInterval, approve: Bool) -> String {
+    static func page(readings: [Reading], words: Int, seconds: TimeInterval, approve: Bool, settings: Settings) -> String {
         let documents = readings.enumerated().map { i, r in
             let label = readings.count > 1 ? "\(i + 1) of \(readings.count): \(r.name)" : r.name
             let note = r.changed == nil ? "" : "<p class=\"note\">Only the highlighted passages changed since you last reviewed it.</p>\n"
@@ -53,9 +53,17 @@ import WebKit
             .replacingOccurrences(of: "/*STYLE*/", with: resource("reader", "css"))
             .replacingOccurrences(of: "/*SCRIPT*/", with: resource("reader", "js"))
             .replacingOccurrences(of: "<!--TIME-->", with: "\(minutes):\(String(format: "%02d", rest))")
-            .replacingOccurrences(of: "<!--NOTE-->", with: "That's how long \(words.formatted()) words take at a normal reading pace.")
+            .replacingOccurrences(of: "<!--NOTE-->", with: why(words: words, seconds: seconds, settings: settings))
             .replacingOccurrences(of: "<!--APPROVE-->", with: approve ? "<button class=\"secondary\" id=\"approve\" disabled>Approve</button>" : "")
             .replacingOccurrences(of: "<!--DOCUMENTS-->", with: documents)
+    }
+
+    /// Why the lock lasts this long.
+    static func why(words: Int, seconds: TimeInterval, settings: Settings) -> String {
+        let needed = readingTime(words: words, estimate: nil, wordsPerMinute: settings.wordsPerMinute)
+        guard needed >= seconds + 60 else { return "That's how long \(words.formatted()) words take at a normal reading pace." }
+        let time = Duration.seconds(needed).formatted(.units(allowed: [.hours, .minutes], width: .wide).locale(Locale(identifier: "en_US")))
+        return "\(words.formatted()) words take about \(time) at a normal reading pace. This lock is shorter: ReadLock keeps you for at most \(Int(settings.dailyMinutes)) minutes a day."
     }
 
     /// Each second: pause while you're away, and show the time left.

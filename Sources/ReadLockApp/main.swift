@@ -30,7 +30,7 @@ let watchdog = ProcessInfo.processInfo.environment["READLOCK_WATCHDOG"]
 // --page <file>...: print the reading screen for these documents, for checking it in a browser.
 if let i = args.firstIndex(of: "--page") {
     let readings = PageCheck.readings(Array(args[(i + 1)...]))
-    print(Reader.page(readings: readings, words: readings.words, seconds: readingTime(words: readings.words, estimate: nil), approve: false))
+    print(Reader.page(readings: readings, words: readings.words, seconds: readingTime(words: readings.words, estimate: nil), approve: false, settings: Settings()))
     exit(0)
 }
 // --busy: what would hold a lock back right now.

@@ -194,6 +194,17 @@ class App(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
+    def test_a_very_long_document_locks_for_no_more_than_the_days_minutes(self):
+        self.doc.write_text("# Long\n\n" + "word " * 93_000 + "\n")
+        self.settings(warningSeconds=0.5, dailyMinutes=2); self.start_app(); self.note(); self.stop()
+        self.assertIn("lock x-design.md for 120 s", self.log())
+
+    def test_the_lock_says_when_its_shorter_than_the_reading_time(self):
+        self.doc.write_text("# Long\n\n" + "word " * 23_000 + "\n")
+        self.assertIn("take about 1 hour, 40 minutes at a normal reading pace. This lock is shorter: ReadLock keeps you for at most 60 minutes a day.", self.check_page(1, self.doc)["before"]["why"])
+        self.doc.write_text("Three short words.\n")
+        self.assertIn("That's how long 3 words take", self.check_page(1, self.doc)["before"]["why"])
+
     def test_the_reading_screen_in_webkit(self):
         design = ROOT / "docs/superpowers/specs/2026-12-20-readlock-design.md"
         count = len(json.loads(subprocess.run([str(HELPER), "passages", str(design)], capture_output=True, text=True).stdout))

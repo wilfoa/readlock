@@ -22,6 +22,24 @@ import Testing
     func locks(_ actions: [Action]) -> Bool { actions.contains { if case .lock = $0 { true } else { false } } }
     func warns(_ actions: [Action]) -> Bool { actions.contains { if case .warn = $0 { true } else { false } } }
 
+    @Test mutating func aLockLastsAtMostWhatsLeftOfTheDay() throws {
+        #expect(c.secondsLeft(at: at(0)) == 3600)
+        _ = c.handle(.request(a), at: at(0))
+        let first = try #require(job(c.handle(.tick, at: at(10))))
+        #expect(c.secondsLeft(at: at(10)) == 3600)
+        _ = c.handle(.started(first, seconds: 2400), at: at(10))
+        _ = c.handle(.finished(first, .none), at: at(10 + 2400))
+        #expect(c.secondsLeft(at: at(2410)) == 1200)
+    }
+
+    @Test mutating func underAMinuteLeftIsNotWorthALock() throws {
+        _ = c.handle(.request(a), at: at(0))
+        let first = try #require(job(c.handle(.tick, at: at(10))))
+        _ = c.handle(.finished(first, .none), at: at(10 + 3570))
+        #expect(!warns(c.handle(.request(b), at: at(7200))))
+        #expect(c.waiting == 0)
+    }
+
     @Test mutating func aRequestWarnsAtOnceAndLocks10SecondsLater() {
         let first = c.handle(.request(a), at: at(0))
         #expect(warns(first))

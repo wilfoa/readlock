@@ -155,9 +155,9 @@ import ReadLockCore
             return perform(coordinator.handle(.finished(job, .none), at: Date()))
         }
         if let data = try? JSONEncoder().encode(readings) { try? data.write(to: lockedFile, options: .atomic) }
-        let seconds = readingTime(words: readings.words, estimate: nil, wordsPerMinute: settings.wordsPerMinute)
+        let seconds = min(readingTime(words: readings.words, estimate: nil, wordsPerMinute: settings.wordsPerMinute), coordinator.secondsLeft(at: Date()))
         lockedNames = fileNames(readings.map(\.path))
-        log("lock \(lockedNames) for \(Int(seconds)) s")
+        log("lock \(lockedNames) for \(Int(seconds.rounded())) s")
         perform(coordinator.handle(.started(job, seconds: seconds), at: Date()))
         let settings = home.settings        // read now: turning the quiz off has to work for a document that's already waiting
         quiz = settings.quiz ? QuizMaker.make(readings, settings: settings, log: { [weak self] in self?.log($0) }) : nil

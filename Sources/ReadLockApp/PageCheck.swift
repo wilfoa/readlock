@@ -22,7 +22,7 @@ import WebKit
         let start = Date()
         Task { @MainActor in
             while web.isLoading || web.url == nil, Date().timeIntervalSince(start) < 10 { try? await Task.sleep(for: .milliseconds(50)) }
-            let state = "JSON.stringify({passages: document.querySelectorAll('[data-passage]').length, update: typeof update, closeOff: document.querySelector('#close').disabled, approve: !!document.querySelector('#approve'), heading: document.querySelector('#cl').textContent, paused: document.querySelector('#state').textContent, exit: document.querySelector('#exit')?.innerText ?? ''})"
+            let state = "JSON.stringify({passages: document.querySelectorAll('[data-passage]').length, update: typeof update, closeOff: document.querySelector('#close').disabled, approve: !!document.querySelector('#approve'), heading: document.querySelector('#cl').textContent, paused: document.querySelector('#state').textContent, exit: document.querySelector('#exit')?.innerText ?? '', why: document.querySelector('.clock').innerText})"
             step("loaded")
             var out: [String: Any] = ["before": await json(web, state)]
             step("read the page")
