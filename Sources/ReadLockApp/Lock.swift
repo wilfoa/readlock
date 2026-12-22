@@ -101,7 +101,7 @@ final class LockWindow: NSWindow {
         NSLayoutConstraint.activate([
             view.leadingAnchor.constraint(equalTo: container.leadingAnchor), view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             view.topAnchor.constraint(equalTo: container.topAnchor), view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            restart.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16), restart.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16),
+            restart.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -26), restart.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16),
         ])
         w.contentView = container
         w.initialFirstResponder = view
@@ -240,47 +240,4 @@ final class LockWindow: NSWindow {
         RunLoop.main.add(t, forMode: .common)
         timers.append(t)
     }
-}
-
-/// Until the reading screen exists: document names, a countdown, Close and Approve.
-@MainActor final class BasicContent: LockContent {
-    func make(readings: [Reading], seconds: TimeInterval, done: @escaping @MainActor (Verdict) -> Void) -> NSView {
-        let end = Date().addingTimeInterval(seconds)
-        let title = NSTextField(labelWithString: "Read " + readings.map(\.name).joined(separator: ", "))
-        title.font = .systemFont(ofSize: 28, weight: .semibold)
-        title.textColor = .white
-        let left = NSTextField(labelWithString: "")
-        left.font = .monospacedDigitSystemFont(ofSize: 20, weight: .regular)
-        left.textColor = .white
-        let close = ActionButton(title: "Close") { done(.none) }
-        let approve = ActionButton(title: "Approve") { done(.approved) }
-        close.isEnabled = false; approve.isEnabled = false
-        let stack = NSStackView(views: [title, left, close, approve])
-        stack.orientation = .vertical
-        stack.alignment = .centerX
-        let update: @MainActor () -> Bool = {
-            let s = max(0, end.timeIntervalSinceNow)
-            left.stringValue = s > 0 ? "Close in \(Int(s) / 60):\(String(format: "%02d", Int(s.rounded(.up)) % 60))" : "Time's up"
-            if s == 0 { close.isEnabled = true; approve.isEnabled = true }
-            return s > 0
-        }
-        _ = update()
-        let timer = Timer(timeInterval: 1, repeats: true) { t in if !MainActor.assumeIsolated({ update() }) { t.invalidate() } }
-        RunLoop.main.add(timer, forMode: .common)
-        return stack
-    }
-}
-
-/// A button that runs a closure.
-final class ActionButton: NSButton {
-    private var run: (@MainActor () -> Void)?
-    convenience init(title: String, run: @escaping @MainActor () -> Void) {
-        self.init(frame: .zero)
-        self.title = title
-        bezelStyle = .rounded
-        self.run = run
-        target = self
-        action = #selector(clicked)
-    }
-    @objc private func clicked() { MainActor.assumeIsolated { run?() } }
 }

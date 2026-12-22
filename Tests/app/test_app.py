@@ -128,6 +128,32 @@ class App(unittest.TestCase):
         self.assertIn("no watchdog", self.log())
         self.assertIn("didn't lock", (self.home / "notified").read_text())
 
+    def check_page(self, seconds, *docs):
+        r = subprocess.run([str(APP), "--check-page", str(seconds), *map(str, docs)], env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_the_reading_screen_in_webkit(self):
+        design = ROOT / "docs/superpowers/specs/2026-12-20-readlock-design.md"
+        count = len(json.loads(subprocess.run([str(HELPER), "passages", str(design)], capture_output=True, text=True).stdout))
+        c = self.check_page(2, design)
+        self.assertEqual(c["before"]["passages"], count)
+        self.assertEqual(c["before"]["update"], "function")
+        self.assertTrue(c["before"]["closeOff"])
+        self.assertFalse(c["before"]["approve"])          # over 300 words
+        self.assertEqual(c["early"], [])                   # the page can't end the lock before time is up
+        self.assertEqual(c["urlAfterNavigating"], "about:blank")
+        self.assertFalse(c["after"]["closeOff"])
+        self.assertEqual(c["after"]["heading"], "You can go")
+        self.assertEqual(c["verdicts"], ["none"])
+
+    def test_short_documents_can_be_approved(self):
+        short = self.home / "short-plan.md"
+        short.write_text("# Short\n\nOnly a few words here.\n")
+        c = self.check_page(1, short)
+        self.assertTrue(c["before"]["approve"])
+        self.assertEqual(c["verdicts"], ["approved"])
+
     def test_only_one_copy_runs(self):
         self.start_app()
         second = subprocess.run([str(APP), "--auto", "none", "1"], env=self.env, capture_output=True, text=True, timeout=10)
