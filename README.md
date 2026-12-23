@@ -48,6 +48,7 @@ It's half a joke, and fully meant for daily use. Your first lock takes 26 second
 - [Troubleshooting](#troubleshooting)
 - [Under the hood](#under-the-hood)
 - [Development](#development)
+- [License](#license)
 
 ## How it works
 
@@ -222,3 +223,7 @@ python3 Tests/app/test_watchdog.py      # the watchdog
 The tests never cover your screen. A debug build that does lock ends after 120 seconds at most, or at once with Ctrl-Opt-Cmd-U.
 
 [AGENTS.md](AGENTS.md) has the code layout, the rules that keep people from being locked out, and how to work on it safely, whether you're a person or an agent. The thinking behind the design is in [docs/superpowers/specs](docs/superpowers/specs).
+
+## License
+
+ReadLock is free to use, change and share, for any purpose, under the [MIT license](LICENSE). It comes with no warranty.
