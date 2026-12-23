@@ -53,17 +53,9 @@ import WebKit
             .replacingOccurrences(of: "/*STYLE*/", with: resource("reader", "css"))
             .replacingOccurrences(of: "/*SCRIPT*/", with: resource("reader", "js"))
             .replacingOccurrences(of: "<!--TIME-->", with: "\(minutes):\(String(format: "%02d", rest))")
-            .replacingOccurrences(of: "<!--NOTE-->", with: why(words: words, seconds: seconds, settings: settings))
+            .replacingOccurrences(of: "<!--NOTE-->", with: whyThisLong(words: words, seconds: seconds, settings: settings))
             .replacingOccurrences(of: "<!--APPROVE-->", with: approve ? "<button class=\"secondary\" id=\"approve\" disabled>Approve</button>" : "")
             .replacingOccurrences(of: "<!--DOCUMENTS-->", with: documents)
-    }
-
-    /// Why the lock lasts this long.
-    static func why(words: Int, seconds: TimeInterval, settings: Settings) -> String {
-        let needed = readingTime(words: words, estimate: nil, wordsPerMinute: settings.wordsPerMinute)
-        guard needed >= seconds + 60 else { return "That's how long \(words.formatted()) words take at a normal reading pace." }
-        let time = Duration.seconds(needed).formatted(.units(allowed: [.hours, .minutes], width: .wide).locale(Locale(identifier: "en_US")))
-        return "\(words.formatted()) words take about \(time) at a normal reading pace. This lock is shorter: ReadLock keeps you for at most \(Int(settings.dailyMinutes)) minutes a day."
     }
 
     /// Each second: pause while you're away, and show the time left.

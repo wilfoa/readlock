@@ -32,6 +32,21 @@ import Testing
         #expect(c.secondsLeft(at: at(2410)) == 1200)
     }
 
+    @Test mutating func oneLockLastsAtMost20MinutesOrWhatsLeftOfTheDay() throws {
+        #expect(c.longestLock(at: at(0)) == 1200)
+        _ = c.handle(.request(a), at: at(0))
+        let first = try #require(job(c.handle(.tick, at: at(10))))
+        _ = c.handle(.finished(first, .none), at: at(10 + 3000))
+        #expect(c.longestLock(at: at(3010)) == 600)
+    }
+
+    @Test(arguments: [(45.0, 2700.0), (90, 3600), (0, 60), (-5, 60)])
+    mutating func theLongestLockIsASettingOfAtLeastAMinute(_ minutes: Double, _ seconds: Double) {
+        var settings = Settings(); settings.maxLockMinutes = minutes
+        c.update(settings)
+        #expect(c.longestLock(at: at(0)) == seconds)
+    }
+
     @Test mutating func theDaysCountCarriesOverARestartButNotToTheNextDay() throws {
         _ = c.handle(.request(a), at: at(0))
         let first = try #require(job(c.handle(.tick, at: at(10))))

@@ -58,8 +58,11 @@ public struct Coordinator: Sendable {
         if saved.day == day { lockedToday = saved.seconds }
     }
 
-    /// How long you can still be locked today, which is also the longest a lock can last.
+    /// How long you can still be locked today.
     public func secondsLeft(at now: Date) -> TimeInterval { max(0, settings.dailyMinutes * 60 - lockedToday - upFor(now)) }
+
+    /// The longest a lock can last if it starts now, however long the document is.
+    public func longestLock(at now: Date) -> TimeInterval { min(settings.maxLockSeconds, secondsLeft(at: now)) }
 
     /// Time the lock that's up counts toward the day: at most its reading time, so time away from the Mac doesn't count.
     func upFor(_ now: Date) -> TimeInterval {

@@ -167,7 +167,7 @@ import ReadLockCore
             return perform(coordinator.handle(.finished(job, .none), at: Date()))
         }
         if let data = try? JSONEncoder().encode(readings) { try? data.write(to: lockedFile, options: .atomic) }
-        let seconds = min(readingTime(words: readings.words, estimate: nil, wordsPerMinute: settings.wordsPerMinute), coordinator.secondsLeft(at: Date()))
+        let seconds = min(readingTime(words: readings.words, estimate: nil, wordsPerMinute: settings.wordsPerMinute), coordinator.longestLock(at: Date()))
         lockedNames = fileNames(readings.map(\.path))
         log("lock \(lockedNames) for \(Int(seconds.rounded())) s")
         perform(coordinator.handle(.started(job, seconds: seconds), at: Date()))

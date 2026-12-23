@@ -9,6 +9,7 @@ import Testing
         #expect(s.reviewWords == 300)
         #expect(s.warningSeconds == 10)
         #expect(s.dailyMinutes == 60)
+        #expect(s.maxLockMinutes == 20)
         #expect(s.minutesBetweenLocks == 5)
         #expect(s.nameEndings == ["spec", "plan", "design", "rfc", "prd"])
     }
@@ -70,6 +71,20 @@ import Testing
     @Test(arguments: ["", " ", "/", "./", "~", "~/"])
     func aFolderThatWouldMatchEverythingMatchesNothing(_ folder: String) {
         #expect(!isInside("/Users/a/x.md", folder: folder, home: "/Users/a"))
+    }
+}
+
+@Suite struct WhyThisLongTests {
+    @Test func theWholeReadingTime() {
+        #expect(whyThisLong(words: 2300, seconds: 600, settings: Settings()) == "That's how long 2,300 words take at a normal reading pace.")
+    }
+    @Test func cutShortByTheLongestLock() throws {
+        #expect(whyThisLong(words: 23_000, seconds: 1200, settings: Settings()) == "23,000 words take about 1 hour, 40 minutes at a normal reading pace. This lock is shorter: ReadLock keeps you for at most 20 minutes at a time.")
+        let s = try JSONDecoder().decode(Settings.self, from: Data(#"{"maxLockMinutes": 1}"#.utf8))
+        #expect(whyThisLong(words: 2300, seconds: 60, settings: s).hasSuffix("at most 1 minute at a time."))
+    }
+    @Test func cutShortByTheDaysMinutes() {
+        #expect(whyThisLong(words: 23_000, seconds: 700, settings: Settings()).hasSuffix("This lock is shorter: ReadLock keeps you for at most 60 minutes a day."))
     }
 }
 

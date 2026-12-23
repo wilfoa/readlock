@@ -34,3 +34,15 @@ func isInside(_ path: String, folder: String, home: String) -> Bool {
     if folder.hasPrefix("~/") { folder = home + folder.dropFirst() }
     return folder.hasPrefix("/") ? path.hasPrefix(folder + "/") : path.contains("/" + folder + "/")
 }
+
+/// Why the lock lasts this long, for the reading screen.
+public func whyThisLong(words: Int, seconds: TimeInterval, settings: Settings) -> String {
+    let needed = readingTime(words: words, estimate: nil, wordsPerMinute: settings.wordsPerMinute)
+    let count = words.formatted(.number.locale(Locale(identifier: "en_US")))
+    guard needed >= seconds + 60 else { return "That's how long \(count) words take at a normal reading pace." }
+    func spoken(_ seconds: TimeInterval, _ units: Set<Duration.UnitsFormatStyle.Unit>) -> String {
+        Duration.seconds(seconds).formatted(.units(allowed: units, width: .wide).locale(Locale(identifier: "en_US")))
+    }
+    let limit = seconds >= settings.maxLockSeconds ? "\(spoken(settings.maxLockSeconds, [.minutes, .seconds])) at a time" : "\(Int(settings.dailyMinutes)) minutes a day"
+    return "\(count) words take about \(spoken(needed, [.hours, .minutes])) at a normal reading pace. This lock is shorter: ReadLock keeps you for at most \(limit)."
+}

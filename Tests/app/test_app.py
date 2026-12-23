@@ -204,6 +204,14 @@ class App(unittest.TestCase):
         self.settings(warningSeconds=0.5, dailyMinutes=2); self.start_app(); self.note(); self.stop()
         self.assertIn("lock x-design.md for 120 s", self.log())
 
+    def test_a_very_long_document_locks_for_no_more_than_the_longest_lock(self):
+        self.doc.write_text("# Long\n\n" + "word " * 93_000 + "\n")
+        self.settings(warningSeconds=0.5); self.start_app(); self.note(); self.stop()
+        self.assertIn("lock x-design.md for 1200 s", self.log())
+        self.settings(warningSeconds=0.5, maxLockMinutes=3, minutesBetweenLocks=0); b, = self.docs("b")
+        b.write_text("# Long\n\n" + "word " * 93_000 + "\n"); self.ask_about("s2", [b])
+        self.wait_for_log("lock b-design.md for 180 s")
+
     def test_the_days_minutes_survive_quitting_and_being_cut_off(self):
         self.settings(warningSeconds=0.5, dailyMinutes=2, minutesBetweenLocks=0); a, b, c = self.docs("a", "b", "c")
         for d in (a, b, c): d.write_text("# Long\n\n" + "word " * 9_000 + "\n")

@@ -19,7 +19,7 @@ This app can lock a person out of their own computer. These rules come before ev
 - **If anything fails, Claude Code carries on.** `readlock hook` always exits 0, and prints nothing when something went wrong.
 - **The page asks, the app decides.** `reader.js` only sends messages. Time, answers and verdicts are checked in Swift, and the right answers aren't sent to the page before the person has answered.
 - **The timer always ends the lock.** A quiz can shorten a lock and must never lengthen it.
-- **No lock is longer than what's left of `dailyMinutes`.**
+- **No lock is longer than `maxLockMinutes`, or than what's left of `dailyMinutes`.**
 - **Claude is called only when the person presses Quiz me.** Those calls cost them money. They run with hooks off, so ReadLock can't trigger itself.
 - **An unknown or mistyped option must exit with an error,** never fall through to a real lock.
 

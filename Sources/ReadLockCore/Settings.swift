@@ -12,12 +12,17 @@ public struct Settings: Codable, Equatable, Sendable {
     public var wordsPerMinute = 230.0
     public var reviewWords = 300
     public var dailyMinutes = 60.0
+    /// The longest one lock can last, so that a huge document can't take the whole day's minutes at once.
+    public var maxLockMinutes = 20.0
     public var minutesBetweenLocks = 5.0
     /// Whether locks offer a quiz, and which model writes it.
     public var quiz = true
     public var quizModel = "haiku"
 
     public init() {}
+
+    /// `maxLockMinutes` in seconds. Under a minute isn't worth a lock, so 0 or a mistake means a minute.
+    var maxLockSeconds: TimeInterval { max(1, maxLockMinutes) * 60 }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -33,6 +38,7 @@ public struct Settings: Codable, Equatable, Sendable {
         try read(.wordsPerMinute, &wordsPerMinute)
         try read(.reviewWords, &reviewWords)
         try read(.dailyMinutes, &dailyMinutes)
+        try read(.maxLockMinutes, &maxLockMinutes)
         try read(.minutesBetweenLocks, &minutesBetweenLocks)
         try read(.quiz, &quiz)
         try read(.quizModel, &quizModel)

@@ -53,7 +53,7 @@ It's half a joke, and fully meant for daily use. Your first lock takes 26 second
 
 1. **Claude writes a spec or a plan**, then ends its turn or asks you a multiple-choice question.
 2. **You get a 10-second warning**, as a notification.
-3. **Your screens are covered.** The document is on the main one, with a timer set to its length at 230 words a minute.
+3. **Your screens are covered.** The document is on the main one, with a timer set to its length at 230 words a minute, up to 20 minutes.
 4. **When the timer ends, you can go.** Close it, and Claude carries on as usual.
 
 For a short document, with fewer than 300 words to read, there's also **Approve**. It tells Claude to go ahead, so you don't have to type it.
@@ -61,7 +61,7 @@ For a short document, with fewer than 300 words to read, there's also **Approve*
 ### It tries not to be annoying
 
 - **Never during a call.** If your microphone or camera is in use, the lock waits.
-- **At most 60 minutes a day**, with at least 5 minutes between locks. No single lock is longer than what's left of the day's minutes.
+- **At most 20 minutes at a time and 60 minutes a day**, with at least 5 minutes between locks. A document that takes longer to read still unlocks after 20 minutes. You can change these in the [settings](#settings).
 - **Never twice for the same text.** After a small edit you get a notification. After more than 300 changed words, you read only the changed passages, which are highlighted. If you sent changes to Claude, its next version always locks.
 - **Only for sessions you're watching.** It skips `claude -p`, subagents, `/loop` and scheduled wakeups, and holds off while background agents run.
 
@@ -151,7 +151,8 @@ Choose **Open settings** from the menu bar icon, or edit `~/Library/Application 
 
 | Setting | Default | What it does |
 |---|---|---|
-| `dailyMinutes` | `60` | The most time you can be locked in a day, and so the longest a lock can be. With less than a minute left, you only get a notification |
+| `maxLockMinutes` | `20` | The longest a single lock can last, however long the document is. The lowest is `1` |
+| `dailyMinutes` | `60` | The most time you can be locked in a day. A lock never lasts longer than what's left of it, and with less than a minute left, you only get a notification |
 | `minutesBetweenLocks` | `5` | The shortest gap between two locks |
 | `warningSeconds` | `10` | How long before the lock the notification comes |
 | `wordsPerMinute` | `230` | Your reading speed, which sets the timer |
