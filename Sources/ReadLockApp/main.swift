@@ -53,9 +53,9 @@ if args.contains("--check-watchdog") {
     }
     app.run()
 }
-// --check-quiz <seconds> <approve|changes|fresh|giveup|late|wait|write> <file>...: see PageCheck.
+// --check-quiz <seconds> <approve|changes|fresh|giveup|late|never|wait|write> <file>...: see PageCheck.
 if let i = args.firstIndex(of: "--check-quiz") {
-    guard i + 3 < args.count, let seconds = Double(args[i + 1]) else { usage("--check-quiz <seconds> <approve|changes|fresh|giveup|late|wait|write> <file>...") }
+    guard i + 3 < args.count, let seconds = Double(args[i + 1]) else { usage("--check-quiz <seconds> <approve|changes|fresh|giveup|late|never|wait|write> <file>...") }
     signal(SIGPIPE, SIG_IGN)
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)

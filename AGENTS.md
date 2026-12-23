@@ -19,9 +19,9 @@ This app can lock a person out of their own computer. These rules come before ev
 - **If anything fails, Claude Code carries on.** `readlock hook` always exits 0, and prints nothing when something went wrong.
 - **The page asks, the app decides.** `reader.js` only sends messages. Time, answers and verdicts are checked in Swift, and the right answers aren't sent to the page before the person has answered.
 - **The timer always ends the lock.** A quiz can shorten a lock and must never lengthen it: **Close** works when the time is up, however the quiz went.
-- **Failing the quiz never ends a lock early.** Giving up needs both the end of the timer and `roundsBeforeGivingUp` failed rounds, which is never less than 2.
+- **Failing the quiz never ends a lock early.** Giving up needs both the end of the timer and `roundsBeforeGivingUp` failed rounds, which is never less than 2, and can be `never`.
 - **No lock is longer than `maxLockMinutes`, or than what's left of `dailyMinutes`.**
-- **Claude is called only when the person presses Quiz me.** Those calls cost them money. They run with hooks off, so ReadLock can't trigger itself.
+- **Claude is called only for a lock that's on screen, and never with `quiz` off.** The questions are written as soon as the lock starts, and stopped when it ends. Those calls cost the person money. They run with hooks off, so ReadLock can't trigger itself.
 - **An unknown or mistyped option must exit with an error,** never fall through to a real lock.
 
 ## Setup
@@ -59,14 +59,14 @@ The program is `build/ReadLock.app/Contents/MacOS/ReadLockApp`.
 |---|---|
 | `--page <file>...` | Prints the reading screen as HTML, to open in a browser |
 | `--check-page <seconds> <file>...` | Loads the reading screen in a hidden window and prints what it did, as JSON |
-| `--check-quiz <seconds> <scenario> <file>...` | Plays a quiz in a hidden window. The scenarios are `approve`, `changes`, `fresh`, `giveup`, `late`, `wait` and `write` |
+| `--check-quiz <seconds> <scenario> <file>...` | Plays a quiz in a hidden window. The scenarios are `approve`, `changes`, `fresh`, `giveup`, `late`, `never`, `wait` and `write` |
 | `--check-settings` | Uses the settings window and the pause popup in a hidden window, and prints what happened, as JSON. It changes settings, so it needs `READLOCK_HOME` and `READLOCK_NOTIFY_LOG` |
 | `--check-watchdog` | Starts and stops a watchdog, and checks that the app survives |
 | `--busy` | Says whether a microphone or camera is in use |
 | `--auto <none\|approved\|blind\|changes> <seconds> [note]` | Runs the app with a stand-in lock that ends by itself |
 | `--window` | Runs the app with the lock's content in an ordinary window |
 
-`--check-quiz` calls the real Claude, and costs money, unless `READLOCK_CLAUDE` points to `Tests/app/fake_claude.py`. All scenarios except `write` need the stand-in.
+`--check-quiz` calls the real Claude, and costs money, unless `READLOCK_CLAUDE` points to `Tests/app/fake_claude.py`. So does every lock under `--auto` and `--window`, unless `quiz` is off. All scenarios except `write` need the stand-in.
 
 These environment variables help in tests:
 
@@ -77,7 +77,6 @@ These environment variables help in tests:
 | `READLOCK_NOTIFY_LOG` | A file that collects notifications instead of showing them |
 | `READLOCK_FAKE_CALL` | `microphone` to pretend a call is on, empty for none |
 | `READLOCK_FAKE_AWAY` | `1` to pretend the Mac is locked, `0` that it isn't |
-| `READLOCK_FAKE_QUIZ` | With `--auto`, presses Quiz me when the lock starts |
 | `READLOCK_PICTURES` | A folder where `--check-quiz` and `--check-settings` save pictures of the page |
 
 ## Where things are

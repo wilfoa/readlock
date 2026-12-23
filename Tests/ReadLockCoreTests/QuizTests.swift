@@ -133,6 +133,15 @@ func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
         #expect(q.phase == .unavailable && q.canGiveUp(after: 2))
     }
 
+    @Test func neverMeansYouKeepAtItUntilYouPass() {
+        var q = ready("a"); q.start(); q.submit([0]); q.next(); q.submit([0])
+        for n in 3...30 {
+            q.add([QuizPoint(point: "a", questions: [question("a \(n)")])])
+            q.next(); q.submit([0])
+        }
+        #expect(q.failedRounds == 30 && q.isFailing && !q.canGiveUp(after: .never))
+    }
+
     @Test func givingUpTakesAtLeastOneRetryAndEndsWhenYouPass() {
         var q = ready("a", "b"); q.start(); q.submit([0, 0])
         #expect([-1, 0, 1].allSatisfy { !q.canGiveUp(after: $0) })

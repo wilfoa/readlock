@@ -8,13 +8,15 @@ extension Settings {
         return ["dailyMinutes": range(5...240, dailyMinutes), "maxLockMinutes": range(1...60, maxLockMinutes),
                 "minutesBetweenLocks": range(0...60, minutesBetweenLocks), "wordsPerMinute": range(100...1000, wordsPerMinute),
                 "reviewWords": range(50...2000, Double(reviewWords)), "warningSeconds": range(5...60, warningSeconds),
-                "roundsBeforeGivingUp": range(2...10, Double(roundsBeforeGivingUp))]
+                "roundsBeforeGivingUp": range(2...10, Double(roundsBeforeGivingUp.number ?? 2))]
     }
 
     /// These settings with one of them changed, or nil if the value makes no sense for it.
     public func changing(_ key: String, to value: Any) -> Settings? {
         guard var all = fields, all[key] != nil else { return nil }
-        if let limit = limits[key] {
+        if key == "roundsBeforeGivingUp", value as? String == "never" {
+            all[key] = value
+        } else if let limit = limits[key] {
             guard let number = value as? Double ?? (value as? Int).map(Double.init), number.isFinite else { return nil }
             all[key] = min(max(number, limit.lowerBound), limit.upperBound)
         } else if all[key] is [Any] {

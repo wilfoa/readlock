@@ -79,7 +79,7 @@ Cmd-Q, Cmd-Tab, Spotlight and Force Quit don't work during a lock. That's rather
 
 ## Quiz me
 
-Press **Quiz me** at any moment during a lock. Claude writes a few questions about what the document *means*: what happens in a situation it doesn't describe, what was given up, what breaks. Searching the text for keywords won't help you.
+As soon as a lock starts, Claude writes a few questions about what the document *means*: what happens in a situation it doesn't describe, what was given up, what breaks. Searching the text for keywords won't help you. Press **Quiz me** whenever you feel ready.
 
 <p align="center">
   <img src="docs/images/quiz.png" alt="A multiple-choice question about what a cook sees when a recipe changes halfway, with four options." width="410">
@@ -103,7 +103,7 @@ Claude is told exactly that. It carries on, but first it tells you in plain word
 
 When the timer ends, you can always just **Close**, however the quiz went. That doesn't approve anything. And once you've failed a round, even a short document's **Approve** button waits until you pass or give up.
 
-You can change the number of rounds in the [settings](#settings). It's at least two, so there's always a retry.
+You can change the number of rounds in the [settings](#settings). It's at least two, so there's always a retry. Or set it to **never**: then the only way to approve after a failed round is to keep at it until you pass.
 
 ## Install
 
@@ -186,7 +186,7 @@ You can also edit `~/Library/Application Support/ReadLock/settings.json` yoursel
 | `wordsPerMinute` | `230` | Your reading speed, which sets the timer |
 | `reviewWords` | `300` | How many words must change before a document locks again. Anything shorter than this also gets **Approve** |
 | `quiz` | `true` | Whether locks have the **Quiz me** button |
-| `roundsBeforeGivingUp` | `3` | How many rounds of the quiz you have to fail before you can give up, once the timer has ended too. A round is one set of answers with a mistake in it. The lowest is 2, and a number like `1000` means never |
+| `roundsBeforeGivingUp` | `3` | How many rounds of the quiz you have to fail before you can give up, once the timer has ended too. A round is one set of answers with a mistake in it. The lowest is 2. `"never"` means you keep at it until you pass |
 | `quizModel` | `"haiku"` | The Claude model that writes the questions. `"sonnet"` and `"opus"` cost several times more |
 | `extraFolders` | none | Your own folders whose Markdown files always count, on top of `folders` |
 | `folders` | the five above | The built-in folders. Setting this replaces them, so use `extraFolders` to add one |
@@ -199,7 +199,7 @@ If the file has a typo, ReadLock uses all the defaults and turns the quiz off un
 ## Privacy and cost
 
 - **Reading is free and stays on your Mac.** ReadLock has no online service, account or tracking.
-- **A quiz sends the document to Claude**, through `claude -p` on your own Claude account, and only when you press **Quiz me**. It counts toward your usage: about $0.10 at API prices in our tests. ReadLock's log shows what each one cost.
+- **A quiz sends the document to Claude**, through `claude -p` on your own Claude account, as soon as a lock starts, even if you never take the quiz. To stop that, turn the quiz off in the [settings](#settings). It counts toward your usage: about $0.10 at API prices in our tests. ReadLock's log shows what each one cost.
 - **What you've read is remembered** in `~/Library/Application Support/ReadLock/`, which only your user can open. The log has file names and events, never what a document says.
 
 ## Troubleshooting
@@ -223,7 +223,7 @@ flowchart LR
     A --> L[The lock<br>AppKit and WebKit]
     A -- a heartbeat every second --> W[Watchdog<br>process]
     W -. ends a frozen lock .-> A
-    A -- only for a quiz --> Q[claude -p]
+    A -- unless the quiz is off --> Q[claude -p]
 ```
 
 The plugin adds three [hooks](https://code.claude.com/docs/en/hooks), alongside any you already have:

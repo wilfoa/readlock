@@ -14,7 +14,8 @@ function show(next) {
   $('#broken').hidden = !state.broken;
   for (const r of $$('input[type=range]')) {
     [r.min, r.max] = state.limits[r.id];
-    r.value = state.settings[r.id];
+    if ('never' in r.dataset) r.max = +r.max + 1;       // the last stop
+    r.value = state.settings[r.id] === 'never' ? r.max : state.settings[r.id];
     drawLine(r, state.settings[r.id]);
   }
   $('#quiz').checked = state.settings.quiz;
@@ -26,8 +27,11 @@ function show(next) {
   preview();
 }
 
+const valueOf = r => 'never' in r.dataset && r.value === r.max ? 'never' : Number(r.value);
+
 function drawLine(range, value) {
-  const text = count(value, range.dataset.unit);
+  const never = value === 'never', text = never ? 'never' : ('never' in range.dataset ? 'after ' : '') + count(value, range.dataset.unit);
+  if ('never' in range.dataset) $('#givingup').textContent = never ? 'I keep at it until I pass, or until the time is up and I close it without approving.' : 'Once the time is up too, I can approve without understanding. I have to admit it first.';
   $(`mark[data-for=${range.id}]`).textContent = text;
   range.setAttribute('aria-valuetext', text);
   range.style.setProperty('--p', 100 * (range.value - range.min) / (range.max - range.min) + '%');
@@ -80,10 +84,10 @@ function said(text) { $('#said').textContent = text; }
 // A slider asks once you let go. With the keyboard there's no letting go, so it waits until you stop or move on.
 for (const r of $$('input[type=range]')) {
   let dragging = false, changed = false;
-  const settle = () => { clearTimeout(waiting); if (changed) { changed = false; ask(r.id, Number(r.value)); } };
+  const settle = () => { clearTimeout(waiting); if (changed) { changed = false; ask(r.id, valueOf(r)); } };
   r.addEventListener('pointerdown', () => { dragging = true; });
   addEventListener('pointerup', () => { if (dragging) { dragging = false; setTimeout(settle); } });
-  r.addEventListener('input', () => { changed = true; drawLine(r, Number(r.value)); preview(); said(''); clearTimeout(waiting); if (!dragging) waiting = setTimeout(settle, 900); });
+  r.addEventListener('input', () => { changed = true; drawLine(r, valueOf(r)); preview(); said(''); clearTimeout(waiting); if (!dragging) waiting = setTimeout(settle, 900); });
   r.addEventListener('blur', settle);
 }
 $('#quiz').addEventListener('change', e => ask('quiz', e.target.checked));

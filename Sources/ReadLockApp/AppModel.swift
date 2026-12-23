@@ -182,6 +182,7 @@ import ReadLockCore
         locker.lock(readings: readings, seconds: seconds, quiz: quiz) { [weak self] verdict in
             self?.finished(job, readings, verdict)
         }
+        quiz?.start()       // last, so that nothing is paid for if the lock didn't start
     }
 
     /// A nil verdict means the lock never showed, so nothing counts as reviewed.

@@ -1,7 +1,7 @@
 import Foundation
 import ReadLockCore
 
-/// The quiz for one lock: has it written once you ask for it, and keeps score. The page only sends picks; right and wrong are decided here.
+/// The quiz for one lock: has it written, and keeps score. The page only sends picks; right and wrong are decided here.
 @MainActor final class QuizMaker {
     let readings: [Reading]
     private(set) var quiz = Quiz()
@@ -9,12 +9,12 @@ import ReadLockCore
     private let writer: QuizWriter?
     private let spent: Spent
     private let log: @MainActor (String) -> Void
-    private let roundsBeforeGivingUp: Int
+    private let roundsBeforeGivingUp: Rounds
     private let turn = Int.random(in: 0..<60)
     private var task: Task<Void, Never>?
 
     /// No writer means no quiz, for example when Claude Code isn't installed.
-    init(readings: [Reading], writer: QuizWriter?, spent: Spent = Spent(), roundsBeforeGivingUp: Int = Settings().roundsBeforeGivingUp, log: @escaping @MainActor (String) -> Void) {
+    init(readings: [Reading], writer: QuizWriter?, spent: Spent = Spent(), roundsBeforeGivingUp: Rounds = Settings().roundsBeforeGivingUp, log: @escaping @MainActor (String) -> Void) {
         self.readings = readings; self.writer = writer; self.spent = spent; self.roundsBeforeGivingUp = roundsBeforeGivingUp; self.log = log
         if writer == nil { quiz.fail() }
     }
@@ -48,7 +48,7 @@ import ReadLockCore
         }
     }
 
-    /// Quiz me. Nothing is written before the first press: it costs money, and most locks are only read.
+    /// Has the questions written, as soon as the lock starts so that you don't wait for them. Once they're ready, asks them.
     func start() {
         let first = quiz.phase == .idle, readings = readings
         quiz.start()
@@ -76,7 +76,7 @@ import ReadLockCore
     var pageState: String {
         var state: [String: Any] = ["phase": quiz.phase.rawValue, "round": quiz.set.first?.text ?? ""]
         if quiz.phase == .asking { state["questions"] = quiz.set.map { ["text": $0.text, "options": $0.options] as [String: Any] } }
-        if quiz.isFailing { state["failed"] = quiz.failedRounds; state["toFail"] = roundsBeforeGivingUp }
+        if quiz.isFailing { state["failed"] = quiz.failedRounds; state["toFail"] = roundsBeforeGivingUp.number }
         if canGiveUp {
             let joke = giveUpShame(rounds: quiz.failedRounds, pick: turn + quiz.failedRounds)
             state["giveUp"] = ["stamp": joke.stamp, "title": joke.title, "body": joke.body, "change": joke.change, "anyway": joke.loosen]

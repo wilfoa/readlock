@@ -49,13 +49,16 @@ import WebKit
         }
     }
 
-    /// --check-quiz <seconds> <approve|changes|fresh|giveup|late|wait|write> <file>...: plays the quiz in the hidden page. Expects a stand-in claude whose right options say "The right one".
+    /// --check-quiz <seconds> <approve|changes|fresh|giveup|late|never|wait|write> <file>...: plays the quiz in the hidden page. Expects a stand-in claude whose right options say "The right one".
     func runQuiz(seconds: Double, scenario: String, paths: [String]) {
-        let maker = QuizMaker.make(PageCheck.readings(paths), settings: Settings(), log: { [weak self] in self?.step($0) })
+        var settings = Settings()
+        if scenario == "never" { settings.roundsBeforeGivingUp = .never }
+        let maker = QuizMaker.make(PageCheck.readings(paths), settings: settings, log: { [weak self] in self?.step($0) })
         let view = reader.make(readings: maker.readings, seconds: seconds, quiz: maker) { [weak self] v in
             if case .changes(let note) = v { self?.verdicts.append("changes: \(note)") } else { self?.verdicts.append(v.name) }
         }
         window.contentView = view
+        maker.start()       // as a lock does
         guard let web = view as? WKWebView else { return fail("no web view") }
         let state = "JSON.stringify({phase: state.phase, button: document.querySelector('#quizme').textContent, off: document.querySelector('#quizme').disabled, hidden: document.querySelector('#quizme').hidden, quiz: !document.querySelector('#quiz').hidden, text: document.querySelector('#quiz').innerText, sent: JSON.stringify(state), closeOff: document.querySelector('#close').disabled, approveOff: document.querySelector('#approve')?.disabled ?? true, giveUp: !document.querySelector('#giveup').hidden, note: document.querySelector('#quiznote').textContent})"
         func post(_ message: String) async { _ = await js(web, "window.webkit.messageHandlers.readlock.postMessage(\(message)); 'sent'"); try? await Task.sleep(for: .milliseconds(80)) }
@@ -77,7 +80,6 @@ import WebKit
             for m in ["{action: 'submit', picks: [0]}", "{action: 'approve'}", "{action: 'changes', note: 'x'}", "{action: 'close'}", "{action: 'next'}", "'junk'"] { await post(m) }
             out["early"] = verdicts
             if scenario == "write" {        // with the real claude: what it wrote, and how long it took
-                maker.start()
                 let end = Date().addingTimeInterval(170)
                 while maker.quiz.phase == .writing, Date() < end { try? await Task.sleep(for: .milliseconds(200)) }
                 maker.start(); await picture("written")
@@ -102,9 +104,11 @@ import WebKit
                 await play(wrong: 1); try? await Task.sleep(for: .seconds(2))       // while fresh questions are written
             }
             @MainActor func timeRunsOut() async { reader.countdown = Countdown(seconds: 0, start: Date()); try? await Task.sleep(for: .seconds(1.3)) }
-            if scenario == "late" {         // the timer ends first
+            if scenario == "late" || scenario == "never" {         // the timer ends first
                 await timeRunsOut(); out["before"] = await json(web, state)
-                await click("#quizme"); await failTwice(); out["failed"] = await json(web, state); await picture("late")
+                await click("#quizme"); await failTwice()
+                if scenario == "never" { await click("#quiz button.main"); await until(.asking, 3); await play(wrong: 1) }
+                out["failed"] = await json(web, state); await picture(scenario)
                 await post("{action: 'giveup', admitted: true}"); await post("{action: 'approve'}"); out["refused"] = verdicts
                 await click("#close"); out["verdicts"] = verdicts
                 finish(out)

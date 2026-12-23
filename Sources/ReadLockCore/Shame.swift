@@ -83,8 +83,8 @@ public func shame(from old: Settings, to new: Settings, facts: ShameFacts, pick:
         jokes = [("Probably fine", "What's \(new.reviewWords.formatted(.number.locale(english))) words between friends?", "Claude could swap out your whole login system in that. You'd find out the way your users do."),
                  ("Trust me", "“Small edits only”", "Famous last words. Well, they would be, if you'd read the last words.")]
     case .roundsBeforeGivingUp:
-        let n = new.roundsBeforeGivingUp
-        change = "You can give up on a quiz after \(n) failed rounds instead of \(old.roundsBeforeGivingUp)."
+        let rounds = "You can give up on a quiz after \(new.roundsBeforeGivingUp.number ?? 0) failed rounds"
+        change = old.roundsBeforeGivingUp.number.map { "\(rounds) instead of \($0)." } ?? "\(rounds). Until now, you never could."
         jokes = [("Quitter", "Planning to fail, are we?", "Most people wait until they've lost before they look for the exit. You're having it widened in advance."),
                  ("Training wheels", "It's an open-book test", "The book is on the screen. It's the only thing on the screen. And you'd like to give up sooner.")]
     case .folders:

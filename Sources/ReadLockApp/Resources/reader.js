@@ -35,7 +35,8 @@ function update(left, total, paused) {
 // The time left, on the quiz itself. Giving up waits for it too.
 function showTime() {
   const line = $('#quiz .left'), g = $('#quiz .giveup'), tally = $('#quiz .tally');
-  if (tally) tally.textContent = `${state.failed} of ${state.toFail} failed rounds. After ${state.toFail}, ${finished ? '' : 'and once the time is up, '}you can give up.`;
+  if (tally) tally.textContent = !state.toFail ? `${state.failed} failed ${state.failed === 1 ? 'round' : 'rounds'}. You can't give up: you set that to never.`
+    : `${state.failed} of ${state.toFail} failed rounds. After ${state.toFail}, ${finished ? '' : 'and once the time is up, '}you can give up.`;
   if (line) line.textContent = finished ? 'Time is up. You can close this, or keep going.' : secondsLeft == null ? '' : `Locked for ${clockText(secondsLeft)} more`;
   if (g) { g.disabled = !finished; g.textContent = finished || secondsLeft == null ? 'I give up' : `I give up in ${clockText(secondsLeft)}`; }
 }
@@ -70,7 +71,7 @@ function label() {
   b.textContent = open ? 'Back to the document' : begun ? 'Back to the quiz' : 'Quiz me';
   $('#quiznote').textContent = p === 'unavailable' ? 'No quiz this time. Read until the time is up.'
     : begun ? (finished && state.failed && $('#approve') ? `To approve, pass the quiz${state.giveUp ? ' or give up' : ''}.` : '')
-    : p === 'writing' ? 'Claude is writing your questions.' : 'Get every question right and you can go.' + (p === 'idle' ? ' Claude needs about a minute to write them.' : '');
+    : p === 'writing' ? 'Claude is writing your questions.' : 'Get every question right and you can go.';
 }
 function sheet(...parts) {
   const s = el('div', null, 'sheet'); s.append(...parts);
@@ -162,12 +163,12 @@ function quiz(s) {
   if (s.phase === 'asking') { picks = []; at = 0; drawQuestion(); show(was.phase !== 'off'); }
   else if (s.phase === 'review') { drawReview(); show(true); }
   else if (s.phase === 'passed') { drawPassed(); show(true); }
-  else if (s.phase === 'writing') { drawWaiting(); was.phase === 'idle' ? show(true) : label(); }
+  else if (s.phase === 'writing') { drawWaiting(); label(); }
   else if (s.phase === 'ready' && open) send('quiz');     // you were waiting for them
   else { if (open) show(false); label(); }
   if (s.phase === 'ready' && !open) $('#live').textContent = 'Your questions are ready.';
 }
 $('#quizme').addEventListener('click', () => {
-  if (state.phase === 'idle' || state.phase === 'ready') send('quiz'); else show(!open);
+  if (state.phase === 'ready') send('quiz'); else show(!open);
 });
 $('.scroll').focus();

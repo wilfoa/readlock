@@ -145,7 +145,7 @@ public struct Quiz: Sendable {
     public var isFailing: Bool { failedRounds > 0 && phase != .passed }
 
     /// Whether you've failed often enough to approve without understanding, once the timer has ended too. It always takes at least one retry.
-    public func canGiveUp(after rounds: Int) -> Bool { isFailing && failedRounds >= max(2, rounds) }
+    public func canGiveUp(after rounds: Rounds) -> Bool { isFailing && rounds.number.map { failedRounds >= max(2, $0) } == true }
 
     /// Done with the review: new questions on what was missed, once there are any.
     public mutating func next() {

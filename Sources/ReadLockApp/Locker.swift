@@ -6,14 +6,13 @@ import ReadLockCore
     func lock(readings: [Reading], seconds: TimeInterval, quiz: QuizMaker?, done: @escaping @MainActor (Verdict?) -> Void)
 }
 
-/// For tests: ends by itself after a few seconds with a set verdict. With READLOCK_FAKE_QUIZ, Quiz me is pressed first.
+/// For tests: ends by itself after a few seconds with a set verdict.
 @MainActor final class AutoLocker: Locker {
     let verdict: Verdict, seconds: TimeInterval
     init(verdict: Verdict, seconds: TimeInterval) { self.verdict = verdict; self.seconds = seconds }
 
     func lock(readings: [Reading], seconds _: TimeInterval, quiz: QuizMaker?, done: @escaping @MainActor (Verdict?) -> Void) {
         let verdict = verdict
-        if ProcessInfo.processInfo.environment["READLOCK_FAKE_QUIZ"] != nil { quiz?.start() }
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { done(verdict) } }
     }
 }

@@ -166,6 +166,20 @@ import Testing
         }
     }
 
+    @Test func givingUpCanBeSetToNever() throws {
+        let never = try #require(Settings().changing("roundsBeforeGivingUp", to: "never"))
+        #expect(never.roundsBeforeGivingUp == .never && never.limits["roundsBeforeGivingUp"] == 2...10)
+        #expect(never.changing("roundsBeforeGivingUp", to: 5)?.roundsBeforeGivingUp == 5)
+        #expect(Settings().changing("roundsBeforeGivingUp", to: "nope") == nil && Settings().changing("dailyMinutes", to: "never") == nil)
+        #expect(Settings().changing("roundsBeforeGivingUp", to: 99)?.roundsBeforeGivingUp == 10)      // too far isn't never
+        for typed in ["never", "Never "] {
+            #expect(try JSONDecoder().decode(Settings.self, from: Data("{\"roundsBeforeGivingUp\": \"\(typed)\"}".utf8)) == never)
+        }
+        #expect(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(never)) == never)
+        #expect(loosening(from: Settings(), to: never) == nil && loosening(from: never, to: Settings()) == .roundsBeforeGivingUp)
+        #expect(shame(from: never, to: Settings(), facts: ShameFacts(times: 0), pick: 0)?.change == "You can give up on a quiz after 3 failed rounds. Until now, you never could.")
+    }
+
     @Test func pausingHasJokesOfItsOwn() {
         let all = (0..<12).map { pauseShame(facts: ShameFacts(minutesToday: 0), pick: $0) }
         #expect(Set(all.map(\.title)).count >= 3)
