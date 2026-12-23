@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>ReadLock settings</title>
+<style>/*STYLE*/</style>
+</head>
+<body class="<!--MODE-->">
+<main class="desk">
+  <div class="sheet" id="sheet">
+    <div class="text">
+      <h1>How much reading can you take?</h1>
+      <p class="broken" id="broken" hidden>There's a typo in settings.json, so ReadLock is using its defaults. <button type="button" class="link" data-do="file">Open the file</button> to fix it. If you change something here instead, ReadLock starts a new file and keeps the old one next to it.</p>
+
+      <section aria-label="Time">
+        <div class="line"><label for="maxLockMinutes">Lock me for at most <mark data-for="maxLockMinutes"></mark> at a time.</label><input type="range" id="maxLockMinutes" data-unit="minute"></div>
+        <div class="line"><label for="dailyMinutes">Never for more than <mark data-for="dailyMinutes"></mark> a day.</label><input type="range" id="dailyMinutes" data-unit="minute" step="5"></div>
+        <div class="line"><label for="minutesBetweenLocks">Leave me alone for <mark data-for="minutesBetweenLocks"></mark> between locks.</label><input type="range" id="minutesBetweenLocks" data-unit="minute"></div>
+        <div class="line"><label for="wordsPerMinute">I read <mark data-for="wordsPerMinute"></mark> a minute.</label><input type="range" id="wordsPerMinute" data-unit="word" step="10"></div>
+      </section>
+
+      <section aria-labelledby="h-quiz">
+        <h2 id="h-quiz">Getting out early</h2>
+        <label class="switch"><span>Let me go early if I pass a quiz.</span><input type="checkbox" role="switch" id="quiz"></label>
+        <fieldset id="models"><legend>Who writes the questions</legend><div class="models"></div>
+          <p class="hint">Sonnet and Opus cost several times more than Haiku.</p></fieldset>
+      </section>
+
+      <section aria-labelledby="h-folders">
+        <h2 id="h-folders">What I have to read</h2>
+        <p>Every Markdown file in these folders:</p>
+        <ul class="folders" id="folders"></ul>
+        <form class="add" data-list="extraFolders"><input type="text" aria-label="A folder to add" placeholder="docs/rfcs or ~/work/decisions" spellcheck="false" autocomplete="off"><button>Add folder</button><button type="button" data-do="choose">Choose…</button></form>
+        <p class="hint">A folder like docs/plans counts in every project. One that starts with ~/ or / is just that folder.</p>
+        <p class="gap">And anywhere else, files whose name ends in:</p>
+        <ul class="tags" id="nameEndings"></ul>
+        <form class="add" data-list="nameEndings"><input type="text" aria-label="A name ending to add" placeholder="brief" spellcheck="false" autocomplete="off"><button>Add ending</button></form>
+      </section>
+
+      <details>
+        <summary>The fine print <span>You weren't going to read it anyway.</span></summary>
+        <div class="line"><label for="warningSeconds">Warn me <mark data-for="warningSeconds"></mark> before a lock.</label><input type="range" id="warningSeconds" data-unit="second" step="5"></div>
+        <div class="line"><label for="reviewWords">Lock a document again once <mark data-for="reviewWords"></mark> have changed.</label><input type="range" id="reviewWords" data-unit="word" step="50"><p class="hint">Anything shorter than this also gets an Approve button.</p></div>
+        <p>Ignore name endings in folders called:</p>
+        <ul class="tags" id="excludedFolders"></ul>
+        <form class="add" data-list="excludedFolders"><input type="text" aria-label="A folder name to ignore" placeholder="archive" spellcheck="false" autocomplete="off"><button>Ignore folder</button></form>
+        <p class="gap"><button type="button" class="link" data-do="file">Open settings.json</button> to edit it all by hand.</p>
+      </details>
+    </div>
+  </div>
+
+  <aside class="clock" aria-label="What your settings mean">
+    <h2 id="what"></h2>
+    <div class="time" id="time"></div>
+    <p class="soft" id="why"></p>
+    <div class="day"><div class="bar" aria-hidden="true"><i id="used"></i></div><p class="soft" id="today"></p></div>
+    <p class="said" id="said" role="status"></p>
+  </aside>
+</main>
+
+<dialog id="shame" aria-labelledby="s-title" aria-describedby="s-body s-change">
+  <div class="stamp" id="s-stamp" aria-hidden="true"></div>
+  <h2 id="s-title"></h2>
+  <p id="s-body"></p>
+  <p class="change" id="s-change"></p>
+  <p class="record" id="s-record"></p>
+  <div class="choice"><button type="button" class="stay" id="stay">Fine, I'll read</button><button type="button" class="loosen" id="loosen"></button></div>
+</dialog>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

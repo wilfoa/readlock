@@ -6,7 +6,7 @@ import AppKit
     let state = NSMenuItem(title: "Ready", action: nil, keyEquivalent: "")
     let today = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let pause = NSMenuItem(title: "Pause for an hour", action: #selector(pauseClicked), keyEquivalent: "")
-    let settings = NSMenuItem(title: "Open settings", action: #selector(settingsClicked), keyEquivalent: "")
+    let settings = NSMenuItem(title: "Settings…", action: #selector(settingsClicked), keyEquivalent: "")
     let quit = NSMenuItem(title: "Quit ReadLock", action: #selector(quitClicked), keyEquivalent: "")
     var onPauseClicked: () -> Void = {}, onSettings: () -> Void = {}, onQuit: () -> Void = {}
     private var shown: (String, String, Bool, Bool)?
@@ -37,6 +37,7 @@ import AppKit
         today.title = used
         pause.title = paused ? "Resume" : "Pause for an hour"
         pause.isEnabled = !locked
+        settings.isEnabled = !locked
         quit.isEnabled = !locked
     }
 

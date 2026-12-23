@@ -1,0 +1,109 @@
+:root{
+  --ink:#1d2a49; --ink-line:#41537f; --text:#eef2fb; --soft:#b3bfda;
+  --paper:#fbfcfe; --paper-text:#1a2232; --paper-soft:#56617a; --rule:#d9deea; --marker:#ffe14d; --marker-soft:#fff3a6; --red:#b3372f;
+  --ui:system-ui,-apple-system,"SF Pro Text",sans-serif; --read:ui-serif,"New York",Charter,Georgia,serif;
+  /* the uneven ends of a highlighter stroke */
+  --stroke:polygon(0 16%,.5% 2%,38% 8%,99.4% 0,100% 34%,99.6% 93%,60% 100%,.4% 92%);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--paper-text);font:15px/1.5 var(--ui);color-scheme:light;-webkit-user-select:none;user-select:none;cursor:default}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #5b76c7;outline-offset:3px}
+[hidden]{display:none!important}
+
+.desk{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 288px}
+.sheet{overflow:auto}
+.text{max-width:680px;margin:auto;padding:64px 56px 72px}
+h1{font:600 38px/1.12 var(--read);letter-spacing:-.015em;margin:0 0 36px;text-wrap:balance}
+.text h2{font:600 25px/1.2 var(--read);margin:0 0 14px}
+section+section{margin-top:52px}
+p{margin:0 0 10px}
+.hint{color:var(--paper-soft);font-size:13.5px;margin:8px 0 0}
+.gap{margin-top:28px}
+
+/* A setting is a sentence. Its value is highlighted, and the slider is the highlighter. */
+.line{margin:0 0 26px}
+.line label{display:block;font:22px/1.4 var(--read);margin-bottom:6px}
+mark{color:inherit;font-weight:600;padding:.04em .28em;margin:0 -.06em;background:linear-gradient(var(--marker),var(--marker));font-variant-numeric:tabular-nums;clip-path:var(--stroke);white-space:nowrap}
+input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:30px;margin:0;background:none;border-radius:6px}
+input[type=range]::-webkit-slider-runnable-track{height:14px;clip-path:var(--stroke);background:linear-gradient(90deg,var(--marker) var(--p,50%),#e6eaf3 var(--p,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:14px;background:var(--ink)}
+input[type=range]:hover::-webkit-slider-thumb,input[type=range]:active::-webkit-slider-thumb{background:#33477a}
+
+.switch{display:flex;justify-content:space-between;align-items:center;gap:20px;font:22px/1.4 var(--read)}
+.switch input{-webkit-appearance:none;appearance:none;flex:none;width:50px;height:28px;margin:0;border-radius:14px;background:#c3cbdc;position:relative}
+.switch input::after{content:"";position:absolute;inset:3px auto auto 3px;width:22px;height:22px;border-radius:50%;background:#fff}
+.switch input:checked{background:var(--ink)}
+.switch input:checked::after{left:25px;background:var(--marker)}
+fieldset{border:0;margin:18px 0 0;padding:0}
+fieldset:disabled{opacity:.45}
+legend{padding:0;margin-bottom:8px}
+.models{display:inline-flex;border:1px solid #c3cbdc;border-radius:9px;overflow:hidden}
+.models label{position:relative;padding:7px 20px}
+.models label+label{border-left:1px solid #c3cbdc}
+.models label:has(:checked){background:var(--ink);color:#fff}
+.models label:has(:focus-visible){outline:3px solid #5b76c7;outline-offset:-3px}
+.models input{position:absolute;opacity:0;inset:0;margin:0}
+
+ul{list-style:none;margin:0 0 12px;padding:0}
+.folders li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere;font-size:16px}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tags li{display:flex;align-items:center;gap:2px;padding:3px 4px 3px 12px;background:#e9edf8;border-radius:7px}
+.x{border:0;background:none;width:26px;height:26px;border-radius:6px;font-size:17px;line-height:1;color:var(--paper-soft);flex:none}
+.x:hover{background:#d9e0f0;color:var(--paper-text)}
+.add{display:flex;gap:8px}
+.add input{flex:1;min-width:0;padding:7px 11px;border:1px solid #c3cbdc;border-radius:8px;background:#fff;-webkit-user-select:text;user-select:text}
+.add input::placeholder{color:#6d7890}
+.add button{padding:7px 14px;border:1px solid var(--ink);border-radius:8px;background:none;color:var(--ink);white-space:nowrap}
+.add button:hover{background:#e9edf8}
+.link{border:0;background:none;padding:0;text-decoration:underline;text-underline-offset:3px;color:var(--ink)}
+.broken{background:var(--marker-soft);padding:12px 16px;border-radius:6px;margin:0 0 32px}
+details{margin-top:52px;border-top:1px solid var(--rule);padding-top:22px}
+summary{font:600 25px/1.2 var(--read);list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";display:inline-block;width:8px;height:8px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 12px 4px 2px}
+details[open] summary::before{transform:rotate(45deg)}
+summary span{font:15px/1.4 var(--ui);color:var(--paper-soft);margin-left:8px}
+details[open] summary{margin-bottom:26px}
+
+/* The same panel as on the lock, showing what these settings would do. */
+.clock{background:var(--ink);color:var(--text);padding:64px 28px 32px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.clock h2{font:600 18px/1.35 var(--ui);margin:0;overflow-wrap:anywhere}
+.time{font:600 60px/1 var(--ui);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.soft{color:var(--soft);margin:0}
+.day{margin-top:26px;display:grid;gap:10px}
+.bar{height:7px;background:var(--ink-line)}
+.bar i{display:block;height:100%;background:var(--marker);width:0}
+.said{margin:auto 0 0;font:19px/1.4 var(--read);color:var(--marker);min-height:1.4em}
+
+/* The popup is your work, marked and handed back. */
+dialog{width:500px;max-width:calc(100vw - 48px);border:0;padding:44px 44px 34px;background:var(--paper);color:inherit;border-radius:4px;box-shadow:0 30px 90px rgba(9,15,33,.5);overflow:visible}
+dialog::backdrop{background:rgba(20,30,56,.72)}
+dialog h2{font:600 32px/1.15 var(--read);letter-spacing:-.01em;margin:0 0 14px;text-wrap:balance}
+dialog p{font:18px/1.5 var(--read);margin:0 0 18px}
+dialog .change{font:15px/1.45 var(--ui);border-left:3px solid var(--red);padding-left:12px;margin-bottom:10px}
+dialog .record{font:14px/1.45 var(--ui);color:var(--paper-soft)}
+dialog p:empty{display:none}
+.stamp{width:max-content;max-width:100%;margin:0 0 26px -6px;padding:5px 16px 6px;border:4px solid var(--red);border-radius:7px;color:var(--red);font:800 27px/1.1 var(--ui);text-transform:uppercase;letter-spacing:.05em;transform:rotate(-7deg);
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -6 4.3'/%3E%3C/filter%3E%3Crect width='220' height='120' filter='url(%23n)'/%3E%3C/svg%3E")}
+.choice{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:26px}
+.stay{border:0;background:var(--marker);color:var(--paper-text);font-weight:600;font-size:16px;padding:12px 24px;border-radius:8px}
+.stay:hover{background:#ffd91f}
+.loosen{border:0;background:none;padding:8px 2px;color:var(--paper-soft);text-decoration:underline;text-underline-offset:3px}
+.loosen:hover{color:var(--red)}
+
+/* On its own, for Pause: the window is the paper. */
+.alone .desk{display:none}
+.alone dialog{position:static;width:100%;max-width:none;box-shadow:none;border-radius:0;padding:52px 44px 34px}
+.alone dialog::backdrop{background:var(--paper)}
+
+@media (prefers-reduced-motion:no-preference){
+  dialog[open] .stamp{animation:slam .34s cubic-bezier(.2,.9,.3,1) .22s backwards}
+  dialog[open]{animation:jolt .22s ease-out .4s}
+  .switch input::after{transition:left .15s}
+  .bar i{transition:width .2s}
+}
+@keyframes slam{from{transform:rotate(-19deg) scale(2.6);opacity:0}60%{opacity:1}to{transform:rotate(-7deg)}}
+@keyframes jolt{30%{transform:translate(2px,4px) rotate(.35deg)}65%{transform:translate(-1px,-1px)}}
+@media (max-width:780px){.desk{grid-template-columns:minmax(0,1fr) 220px}.text{padding-inline:32px}.time{font-size:46px}.clock{padding-inline:20px}}

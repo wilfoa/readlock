@@ -19,4 +19,7 @@ Debug builds only: every lock ends by itself after at most 120 seconds, and at o
 | 10 | Install, then have Claude write a 100-word `test-design.md` in a scratch project | A warning, a lock of about 26 seconds, Approve, and Claude continues | Lock and Approve worked, 2026-12-22. Claude didn't accept the approval until ~/.claude/CLAUDE.md vouched for ReadLock; then 3 of 3 sessions continued |
 | 11 | A Claude session started before installing writes a spec | A notification that ReadLock didn't hear from that session | |
 | 12 | The reading screen with `--window`, on the design and on the plan | Every word is there, the keyboard works alone, VoiceOver reads the time left | |
+| 12a | Open Settings from the menu, drag the daily limit down, press Escape, then do it again and loosen it | The stamp lands, Escape puts the slider back, and the second time it's saved | |
+| 12b | Leave Settings and the pause popup open when a lock starts | Both close, and the lock has the keyboard | |
+| 12c | Settings and the popup with the keyboard alone, then with VoiceOver | Every setting can be reached and is read with its value, and the popup is read when it opens | |
 | 13 | Uninstall | ReadLock, its plugin and its login item are gone, and it asks before deleting the history | |

@@ -300,6 +300,53 @@ class App(unittest.TestCase):
         self.assertIn("0 of 1 right", q["review2"]["text"]); self.assertIn("third?", q["fresh"]["text"])
         self.assertEqual(q["verdicts"], ["approved"])
 
+    def check_settings(self, **env):
+        r = subprocess.run([str(APP), "--check-settings"], env={**self.env, **env}, capture_output=True, text=True, timeout=50)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_the_settings_window(self):
+        (self.home / "settings.json").write_text(json.dumps({"mine": 1, "dailyMinutes": 60}))
+        (self.home / "history.json").write_text(json.dumps({"/r/offline-plan.md": {"text": "word " * 2350, "outcome": "closed", "at": 700000000}}))
+        c = self.check_settings(); start = c["start"]
+        self.assertEqual((start["marks"]["dailyMinutes"], start["marks"]["maxLockMinutes"], start["marks"]["wordsPerMinute"]), ("60 minutes", "20 minutes", "230 words"))
+        self.assertEqual((start["what"], start["time"], start["popup"], start["broken"]), ("offline-plan.md would lock you for", "10:13", False, False))
+        self.assertIn("docs/superpowers/specs", start["text"])
+        self.assertEqual(c["afterJunk"], {"mine": 1, "dailyMinutes": 60})                    # made-up messages do nothing
+
+        self.assertEqual((c["stricter"]["popup"], c["stricterFile"]), (False, {"mine": 1, "dailyMinutes": 90}))
+        self.assertIn("Stricter", c["stricter"]["said"])
+
+        self.assertEqual((c["shamed"]["popup"], c["shamed"]["focus"], c["shamedFile"]["dailyMinutes"]), (True, "stay", 90))      # nothing's saved yet
+        self.assertIn("goes from 90 to 15 minutes", c["shamed"]["joke"])
+        self.assertEqual((c["stayed"]["popup"], c["stayed"]["marks"]["dailyMinutes"], c["stayedFile"]["dailyMinutes"]), (False, "90 minutes", 90))
+        self.assertEqual((c["loosened"]["popup"], c["loosened"]["marks"]["dailyMinutes"], c["loosenedFile"]), (False, "15 minutes", {"mine": 1, "dailyMinutes": 15}))
+        self.assertIn("once before", c["second"]["joke"])
+
+        self.assertIn("docs/rfcs", c["added"]["text"]); self.assertFalse(c["added"]["popup"])
+        self.assertIn("match every file", c["refused"]["said"]); self.assertEqual(c["leftToFix"], "/")
+        self.assertFalse(c["quizOff"]["popup"])                                              # stricter or not, the quiz is up to you
+        self.assertIn("docs/rfcs won't always lock", c["removing"]["joke"])
+        self.assertEqual(c["removedFile"], {"mine": 1, "dailyMinutes": 15, "extraFolders": [], "quiz": False})
+
+        self.assertEqual((c["pause"]["desk"], c["pause"]["focus"], c["paused"]), ("none", "stay", True))
+        self.assertIn("2 times before", c["pause"]["joke"])
+        self.assertEqual(json.loads((self.home / "loosened.json").read_text()), {"times": 3})
+        for line in ("changed dailyMinutes", "loosened dailyMinutes", "loosened extraFolders", "paused for an hour"): self.assertIn(line, self.log())
+        self.assertNotIn("offline", self.log())
+
+    def test_the_settings_window_says_when_the_file_has_a_typo(self):
+        (self.home / "settings.json").write_text("{oops")
+        c = self.check_settings()
+        self.assertTrue(c["start"]["broken"]); self.assertFalse(c["stricter"]["broken"])
+        self.assertEqual(c["stricterFile"], {"dailyMinutes": 90, "quiz": False})
+        self.assertEqual([f.read_text() for f in self.home.glob("settings.json.broken*")], ["{oops"])
+
+    def test_checking_the_settings_needs_a_folder_of_its_own(self):
+        env = {k: v for k, v in self.env.items() if k != "READLOCK_HOME"}
+        r = subprocess.run([str(APP), "--check-settings"], env=env, capture_output=True, text=True, timeout=20)
+        self.assertEqual((r.returncode, r.stdout), (64, "")); self.assertIn("usage", r.stderr)
+
     def calls(self):
         f = self.home / "claude-calls"
         return [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []

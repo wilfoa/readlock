@@ -59,6 +59,7 @@ The program is `build/ReadLock.app/Contents/MacOS/ReadLockApp`.
 | `--page <file>...` | Prints the reading screen as HTML, to open in a browser |
 | `--check-page <seconds> <file>...` | Loads the reading screen in a hidden window and prints what it did, as JSON |
 | `--check-quiz <seconds> <scenario> <file>...` | Plays a quiz in a hidden window. The scenarios are `approve`, `changes`, `fresh`, `wait` and `write` |
+| `--check-settings` | Uses the settings window and the pause popup in a hidden window, and prints what happened, as JSON. It changes settings, so it needs `READLOCK_HOME` and `READLOCK_NOTIFY_LOG` |
 | `--check-watchdog` | Starts and stops a watchdog, and checks that the app survives |
 | `--busy` | Says whether a microphone or camera is in use |
 | `--auto <none\|approved\|changes> <seconds> [note]` | Runs the app with a stand-in lock that ends by itself |
@@ -76,7 +77,7 @@ These environment variables help in tests:
 | `READLOCK_FAKE_CALL` | `microphone` to pretend a call is on, empty for none |
 | `READLOCK_FAKE_AWAY` | `1` to pretend the Mac is locked, `0` that it isn't |
 | `READLOCK_FAKE_QUIZ` | With `--auto`, presses Quiz me when the lock starts |
-| `READLOCK_PICTURES` | A folder where `--check-quiz` saves pictures of the page |
+| `READLOCK_PICTURES` | A folder where `--check-quiz` and `--check-settings` save pictures of the page |
 
 ## Where things are
 
@@ -84,7 +85,7 @@ These environment variables help in tests:
 |---|---|
 | `Sources/ReadLockCore/` | All the logic that doesn't need a screen. Most changes and tests belong here |
 | `Sources/ReadLockApp/` | The menu bar app: the lock windows, the reading screen, notifications and calls to Claude |
-| `Sources/ReadLockApp/Resources/` | The reading screen (`reader.html`, `.css`, `.js`) and the prompt that writes questions |
+| `Sources/ReadLockApp/Resources/` | The reading screen (`reader.html`, `.css`, `.js`), the settings window and its popup (`settings.html`, `.css`, `.js`), and the prompt that writes questions |
 | `Sources/readlock/` | The small helper that the hooks run |
 | `Sources/readlock-watchdog/` | The process that ends a frozen lock |
 | `plugin/`, `.claude-plugin/` | The Claude Code plugin and its marketplace file |
@@ -97,6 +98,7 @@ Good places to start:
 - `Coordinator.swift` decides when to warn and lock. It has no clock: every event says what time it is.
 - `Hook.swift` and `HookRunner.swift` decide which sessions and documents count.
 - `Quiz.swift` holds the quiz's rules, and `QuizWriter.swift` has the questions written and checked.
+- `Shame.swift` decides which changes to the settings are looser, and holds the jokes. `ChangingSettings.swift` checks and saves them.
 - `AppModel.swift` connects everything in the app. `Lock.swift` is the real lock.
 
 One review, from start to finish:
@@ -115,7 +117,8 @@ One review, from start to finish:
 - **Comments say why,** in plain sentences, and only where the code can't.
 - **Text people see is short and plain,** and says what to do next. Call the user "you".
 - **Everything on the lock works with the keyboard and VoiceOver.** During a lock, there's nothing else to fall back on.
-- **A new setting** needs a default in `Settings.swift`, a line in its decoder, a test, and a row in the README.
+- **A new setting** needs a default in `Settings.swift`, a line in its decoder, a test, a row in the README, and a place in the settings window. If it can make ReadLock looser, it needs jokes in `Shame.swift` too.
+- **Jokes are about not reading,** never about who the person is, and the popup always says plainly what will change.
 - **Treat documents as untrusted.** Their HTML and links are shown as plain text on the reading screen.
 
 ## Commits

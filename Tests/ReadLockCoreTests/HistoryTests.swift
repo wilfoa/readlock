@@ -11,6 +11,14 @@ import Testing
         #expect(History(folder: folder).review(for: path, text: base) == .full)
     }
 
+    @Test func knowsTheDocumentYouHadLast() {
+        let h = History(folder: folder)
+        #expect(h.latest == nil)
+        h.record(path: "/r/old-plan.md", text: "one two three", outcome: .closed)
+        h.record(path: "/r/new-plan.md", text: "one two", outcome: .approved)
+        #expect(h.latest?.name == "new-plan.md" && h.latest?.words == 2)
+    }
+
     @Test func unchangedNeedsNothing() {
         let h = History(folder: folder)
         h.record(path: path, text: base, outcome: .closed)

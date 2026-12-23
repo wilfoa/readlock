@@ -134,7 +134,7 @@ func resource(_ name: String, _ ext: String) -> String {
 }
 
 /// WKUserContentController keeps its handlers, so this stops it keeping the reader too.
-private final class WeakHandler: NSObject, WKScriptMessageHandler {
+final class WeakHandler: NSObject, WKScriptMessageHandler {
     weak var target: (any WKScriptMessageHandler)?
     init(_ target: any WKScriptMessageHandler) { self.target = target }
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { target?.userContentController(c, didReceive: m) }

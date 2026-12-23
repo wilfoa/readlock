@@ -68,10 +68,7 @@ import WebKit
                 await click("#quiz button.main")
             }
         }
-        func picture(_ name: String) async {
-            guard let folder = ProcessInfo.processInfo.environment["READLOCK_PICTURES"], let image = try? await web.takeSnapshot(configuration: nil), let tiff = image.tiffRepresentation else { return }
-            try? NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appending(path: name + ".png"))
-        }
+        func picture(_ name: String) async { await self.picture(web, name) }
         Task { @MainActor in
             while web.isLoading || web.url == nil { try? await Task.sleep(for: .milliseconds(50)) }
             var out: [String: Any] = [:]
@@ -119,9 +116,16 @@ import WebKit
         }
     }
 
-    private func finish(_ out: [String: Any]) -> Never {
+    func finish(_ out: [String: Any]) -> Never {
         print(String(decoding: try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), as: UTF8.self))
         exit(0)
+    }
+
+    func picture(_ web: WKWebView, _ name: String) async {
+        let sharp = WKSnapshotConfiguration()
+        sharp.snapshotWidth = NSNumber(value: web.bounds.width * 2)
+        guard let folder = ProcessInfo.processInfo.environment["READLOCK_PICTURES"], let image = try? await web.takeSnapshot(configuration: sharp), let tiff = image.tiffRepresentation else { return }
+        try? NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appending(path: name + ".png"))
     }
 
     private func killPage(_ web: WKWebView) {
@@ -129,21 +133,21 @@ import WebKit
         kill(pid, SIGKILL)
     }
 
-    private func js(_ web: WKWebView, _ script: String) async -> String {
+    func js(_ web: WKWebView, _ script: String) async -> String {
         await withCheckedContinuation { done in
             web.evaluateJavaScript(script) { value, error in done.resume(returning: value as? String ?? "error: \(String(describing: error))") }
         }
     }
 
-    private func json(_ web: WKWebView, _ script: String) async -> Any {
+    func json(_ web: WKWebView, _ script: String) async -> Any {
         let text = await js(web, script)
         return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? text
     }
 
     private let began = Date()
-    private func step(_ what: String) { FileHandle.standardError.write(Data("check-page: \(what) [\(Int(Date().timeIntervalSince(began))) s]\n".utf8)) }
+    func step(_ what: String) { FileHandle.standardError.write(Data("check-page: \(what) [\(Int(Date().timeIntervalSince(began))) s]\n".utf8)) }
 
-    private func fail(_ why: String) {
+    func fail(_ why: String) {
         FileHandle.standardError.write(Data("check-page: \(why)\n".utf8))
         exit(1)
     }

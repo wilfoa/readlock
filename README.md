@@ -125,7 +125,7 @@ Then sit back. In a moment your screen goes away for about 26 seconds, and you r
 
 Next, let it catch you on a real plan. If you already knew everything in it, `scripts/uninstall.sh` is right there, and you've earned it.
 
-ReadLock lives in the menu bar, as a small closed book. Click it to see what ReadLock is doing, pause it for an hour, or open its settings.
+ReadLock lives in the menu bar, as a small closed book. Click it to see what ReadLock is doing, pause it for an hour, or open its [settings](#settings). Pausing works, but not before ReadLock has said what it thinks of you.
 
 **To update,** run `git pull` and `scripts/install.sh` again. **To remove it,** run `scripts/uninstall.sh`, which asks before deleting your history and settings.
 
@@ -136,7 +136,7 @@ A Markdown file counts if either is true:
 - it's in `docs/superpowers/specs/`, `docs/superpowers/plans/`, `docs/specs/`, `docs/plans/` or `.claude/plans/`, or in a folder you added, or
 - the last word of its name is `spec`, `plan`, `design`, `rfc` or `prd`, such as `auth-design.md`. Files in temporary, scratch and `.claude` folders are left out, but Git worktrees inside `.claude/worktrees/` aren't.
 
-**To add your own folders,** list them in `extraFolders` in the [settings](#settings):
+**To add your own folders,** use **Add folder** in the [settings](#settings), or list them in `extraFolders` in `settings.json`:
 
 ```json
 "extraFolders": ["docs/rfcs", "~/work/decisions"]
@@ -148,7 +148,19 @@ Claude Code's built-in plan mode has its own approval screen, and ReadLock doesn
 
 ## Settings
 
-Choose **Open settings** from the menu bar icon, or edit `~/Library/Application Support/ReadLock/settings.json`. Changes apply from the next document. Leave a setting out to use its default.
+Choose **Settings…** from the menu bar icon. As you move a slider, the clock on the right shows how long the last document you had would lock you for.
+
+<p align="center">
+  <img src="docs/images/settings.png" alt="The settings window. Each setting is a sentence with its value highlighted in yellow, such as Lock me for at most 20 minutes at a time, above a slider. Beside them, a clock says offline-recipes-design.md would lock you for 10:13." width="700">
+</p>
+
+Anything stricter is saved at once. Anything looser has to get past a joke at your expense first. You can still go through with it, and ReadLock keeps count.
+
+<p align="center">
+  <img src="docs/images/shame.png" alt="A popup with a red rubber stamp that says Speed reader. 900 words a minute. Sure. That's all of War and Peace in 11 hours, without blinking. You ask Claude to summarize emails. Two buttons: Fine, I'll read, and, much smaller, Loosen it, I'm weak." width="700">
+</p>
+
+You can also edit `~/Library/Application Support/ReadLock/settings.json` yourself, without the jokes. Changes apply from the next document. Leave a setting out to use its default.
 
 | Setting | Default | What it does |
 |---|---|---|

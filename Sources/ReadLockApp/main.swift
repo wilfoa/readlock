@@ -63,6 +63,16 @@ if let i = args.firstIndex(of: "--check-quiz") {
     check.runQuiz(seconds: seconds, scenario: args[i + 2], paths: Array(args[(i + 3)...]))
     app.run()
 }
+// --check-settings: see SettingsCheck. Only ever with a folder of its own, because it changes the settings in it.
+if args.contains("--check-settings") {
+    let environment = ProcessInfo.processInfo.environment
+    guard environment["READLOCK_HOME"] != nil, environment["READLOCK_NOTIFY_LOG"] != nil else { usage("READLOCK_HOME=<a temporary folder> READLOCK_NOTIFY_LOG=<a file> --check-settings") }
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    let check = PageCheck()
+    check.runSettings(home: Home())
+    app.run()
+}
 // --check-page <seconds> <file>...: see PageCheck.
 if let i = args.firstIndex(of: "--check-page") {
     guard i + 2 < args.count, let seconds = Double(args[i + 1]) else { usage("--check-page <seconds> <file>...") }

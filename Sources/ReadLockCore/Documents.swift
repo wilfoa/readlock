@@ -27,13 +27,21 @@ public func readingTime(words: Int, estimate: TimeInterval?, wordsPerMinute: Dou
 /// Whether the file is somewhere in this folder. A full path or one from ~ is that one folder; anything else is matched in every project.
 /// People type these by hand, so spaces, a leading ./ and the last slash don't matter. One that would match every file matches none.
 func isInside(_ path: String, folder: String, home: String) -> Bool {
-    var folder = folder.trimmingCharacters(in: .whitespaces)
-    if folder.hasPrefix("./") { folder.removeFirst(2) }
-    while folder.hasSuffix("/") { folder.removeLast() }
+    var folder = plainFolder(folder)
     if folder.isEmpty { return false }
     if folder.hasPrefix("~/") { folder = home + folder.dropFirst() }
     return folder.hasPrefix("/") ? path.hasPrefix(folder + "/") : path.contains("/" + folder + "/")
 }
+
+private func plainFolder(_ typed: String) -> String {
+    var folder = typed.trimmingCharacters(in: .whitespaces)
+    if folder.hasPrefix("./") { folder.removeFirst(2) }
+    while folder.hasSuffix("/") { folder.removeLast() }
+    return folder
+}
+
+/// Whether a folder someone typed can match anything.
+func isUsableFolder(_ typed: String) -> Bool { !["", "~", "."].contains(plainFolder(typed)) }
 
 /// Why the lock lasts this long, for the reading screen.
 public func whyThisLong(words: Int, seconds: TimeInterval, settings: Settings) -> String {

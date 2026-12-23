@@ -17,6 +17,10 @@ import ReadLockCore
     var timer: Timer?
     var watcher: MissedWatcher?
     var savedCount: DayCount?
+    lazy var settingsWindow = SettingsWindow(home: home, facts: { [weak self] in self?.facts ?? ShameFacts() },
+                                             changed: { [weak self] key, loosened in self?.settingsChanged(key, loosened: loosened) },
+                                             openFile: { [weak self] in self?.openSettingsFile() })
+    lazy var pausePopup = PausePopup { [weak self] in self?.countLoosening(); self?.pause() }
     /// The quiz for the lock that's up.
     var quiz: QuizMaker?
 
@@ -41,9 +45,9 @@ import ReadLockCore
         self.server = server
         menu.onPauseClicked = { [weak self] in
             guard let self else { return }
-            self.pausedUntil == nil ? self.pause() : self.resume()
+            self.pausedUntil == nil ? self.pausePopup.open(self.facts) : self.resume()
         }
-        menu.onSettings = { [weak self] in self?.openSettings() }
+        menu.onSettings = { [weak self] in self?.settingsWindow.open() }
         menu.onQuit = { NSApp.terminate(nil) }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         let environment = ProcessInfo.processInfo.environment
@@ -166,6 +170,8 @@ import ReadLockCore
             log("nothing left to lock")
             return perform(coordinator.handle(.finished(job, .none), at: Date()))
         }
+        settingsWindow.close()          // nothing else of ours may want the keyboard while the lock is up
+        pausePopup.close()
         if let data = try? JSONEncoder().encode(readings) { try? data.write(to: lockedFile, options: .atomic) }
         let seconds = min(readingTime(words: readings.words, estimate: nil, wordsPerMinute: settings.wordsPerMinute), coordinator.longestLock(at: Date()))
         lockedNames = fileNames(readings.map(\.path))
@@ -202,8 +208,27 @@ import ReadLockCore
         perform(coordinator.handle(.resumed, at: Date()))
     }
 
-    func openSettings() {
-        let file = home.folder.appending(path: "settings.json")
+    /// What the jokes can use.
+    var facts: ShameFacts {
+        let last = history.latest
+        let times = (try? Data(contentsOf: home.loosenedFile)).flatMap { try? JSONDecoder().decode([String: Int].self, from: $0) }?["times"] ?? 0
+        return ShameFacts(times: times, minutesToday: coordinator.minutesLocked(at: Date()), document: last?.name, words: last?.words ?? 0)
+    }
+
+    func countLoosening() {
+        if let data = try? JSONEncoder().encode(["times": facts.times + 1]) { try? data.write(to: home.loosenedFile, options: .atomic) }
+    }
+
+    func settingsChanged(_ key: String, loosened: Bool) {
+        if loosened { countLoosening() }
+        settings = home.settings
+        coordinator.update(settings)
+        log("\(loosened ? "loosened" : "changed") \(key)")
+        refreshMenu()
+    }
+
+    func openSettingsFile() {
+        let file = home.settingsFile
         if !FileManager.default.fileExists(atPath: file.path) {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

@@ -54,6 +54,11 @@ public final class History {
         return edited.isEmpty ? .removed(words: words) : .changes(passages: edited)
     }
 
+    /// The document you had most recently.
+    public var latest: Reading? {
+        entries.max { $0.value.at < $1.value.at }.map { Reading(path: $0.key, text: $0.value.text, changed: nil) }
+    }
+
     /// Takes the new text as reviewed, keeping the last outcome. For revisions with nothing new to read.
     public func accept(path: String, text: String) {
         record(path: path, text: text, outcome: entries[key(path)]?.outcome ?? .closed)
