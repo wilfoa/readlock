@@ -15,7 +15,22 @@ public struct Home: Sendable {
     public var countFile: URL { folder.appending(path: "today.json") }
     /// How often you've loosened or paused ReadLock.
     public var loosenedFile: URL { folder.appending(path: "loosened.json") }
+    /// When the pause you asked for ends, so that a restart doesn't end it early.
+    public var pausedFile: URL { folder.appending(path: "paused.json") }
     public var settings: Settings { Settings.load(from: settingsFile) }
+
+    /// Nil once it's over. More than an hour to go can't be a real pause: the clock was set back, or the file was edited.
+    public func pausedUntil(at now: Date) -> Date? {
+        guard let data = try? Data(contentsOf: pausedFile), let until = try? JSONDecoder().decode([String: Date].self, from: data)["until"],
+              until > now, until <= now.addingTimeInterval(pauseLength) else { return nil }
+        return until
+    }
+
+    /// Nil when it's over.
+    public func savePause(until: Date?) {
+        guard let until else { return (try? FileManager.default.removeItem(at: pausedFile)) ?? () }
+        if let data = try? JSONEncoder().encode(["until": until]) { try? data.write(to: pausedFile, options: .atomic) }
+    }
     public var notes: Notes { Notes(folder: folder.appending(path: "notes")) }
     public var seen: Seen { Seen(folder: folder.appending(path: "sessions")) }
     public func makeFolder() { makePrivateFolder(folder) }
@@ -23,6 +38,9 @@ public struct Home: Sendable {
     /// The app's log: file names and events only, never what the documents say.
     public func log(_ line: String) { appendLine("\(Date().ISO8601Format()) \(line)", to: folder.appending(path: "app.log").path) }
 }
+
+/// Pause for an hour.
+public let pauseLength: TimeInterval = 3600
 
 /// A folder only this user can open.
 public func makePrivateFolder(_ url: URL) {

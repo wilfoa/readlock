@@ -140,7 +140,7 @@ Then sit back. In a moment your screen goes away for about 26 seconds, and you r
 
 Next, let it catch you on a real plan. If you already knew everything in it, `scripts/uninstall.sh` is right there, and you've earned it.
 
-ReadLock lives in the menu bar, as a small closed book. Click it to see what ReadLock is doing, pause it for an hour, or open its [settings](#settings). Pausing works, but not before ReadLock has said what it thinks of you.
+ReadLock lives in the menu bar, as a small closed book. Click it to see what ReadLock is doing, pause it for an hour, or open its [settings](#settings). Pausing works, but not before ReadLock has said what it thinks of you. The pause lasts the full hour, even if ReadLock restarts.
 
 **To update,** run `git pull` and `scripts/install.sh` again. **To remove it,** run `scripts/uninstall.sh`, which asks before deleting your history and settings.
 

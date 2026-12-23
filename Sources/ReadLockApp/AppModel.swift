@@ -38,6 +38,7 @@ import ReadLockCore
         home.makeFolder()
         recover()
         if let data = try? Data(contentsOf: home.countFile), let count = try? JSONDecoder().decode(DayCount.self, from: data) { coordinator.restore(count, at: Date()) }
+        restorePause()
         let server = Server(path: home.socket) { [weak self] event in
             Task { @MainActor in self?.handle(event) }
         }
@@ -198,15 +199,25 @@ import ReadLockCore
     }
 
     func pause() {
-        pausedUntil = Date().addingTimeInterval(3600)
+        pausedUntil = Date().addingTimeInterval(pauseLength)
+        home.savePause(until: pausedUntil)
         log("paused for an hour")
         perform(coordinator.handle(.paused, at: Date()))
     }
 
     func resume() {
         pausedUntil = nil
+        home.savePause(until: nil)
         log("resumed")
         perform(coordinator.handle(.resumed, at: Date()))
+    }
+
+    /// A pause from before a restart or an update still counts.
+    func restorePause() {
+        guard let until = home.pausedUntil(at: Date()) else { return home.savePause(until: nil) }
+        pausedUntil = until
+        log("still paused")
+        perform(coordinator.handle(.paused, at: Date()))
     }
 
     /// What the jokes can use.

@@ -367,6 +367,7 @@ class App(unittest.TestCase):
 
         self.assertEqual((c["pause"]["desk"], c["pause"]["focus"], c["paused"]), ("none", "stay", True))
         self.assertIn("2 times before", c["pause"]["joke"])
+        self.assertTrue((self.home / "paused.json").exists())
         self.assertEqual(json.loads((self.home / "loosened.json").read_text()), {"times": 3})
         for line in ("changed dailyMinutes", "loosened dailyMinutes", "loosened extraFolders", "paused for an hour"): self.assertIn(line, self.log())
         self.assertNotIn("offline", self.log())
@@ -382,6 +383,22 @@ class App(unittest.TestCase):
         env = {k: v for k, v in self.env.items() if k != "READLOCK_HOME"}
         r = subprocess.run([str(APP), "--check-settings"], env=env, capture_output=True, text=True, timeout=20)
         self.assertEqual((r.returncode, r.stdout), (64, "")); self.assertIn("usage", r.stderr)
+
+    def paused(self, seconds):
+        """As if you had paused ReadLock, with this long still to go. Swift counts from 2001."""
+        (self.home / "paused.json").write_text(json.dumps({"until": time.time() - 978307200 + seconds}))
+
+    def test_a_pause_survives_a_restart_and_then_ends(self):
+        self.paused(5); self.start_app("approved", 1); self.note()
+        r, took = self.stop()
+        self.assertEqual(r.stdout, ""); self.assertIn("still paused", self.log()); self.assertNotIn("lock x-design", self.log())
+        self.wait_for_log("resumed"); self.assertFalse((self.home / "paused.json").exists())
+        self.note(); r, _ = self.stop()
+        self.assertIn("approved", r.stdout)
+
+    def test_a_pause_that_ended_while_readlock_was_off_is_over(self):
+        self.paused(-1); self.start_app("approved", 1); self.note(); r, _ = self.stop()
+        self.assertIn("approved", r.stdout); self.assertNotIn("paused", self.log())
 
     def calls(self):
         f = self.home / "claude-calls"
