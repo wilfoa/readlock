@@ -53,9 +53,9 @@ if args.contains("--check-watchdog") {
     }
     app.run()
 }
-// --check-quiz <seconds> <approve|changes|fresh|wait|write> <file>...: see PageCheck.
+// --check-quiz <seconds> <approve|changes|fresh|giveup|late|wait|write> <file>...: see PageCheck.
 if let i = args.firstIndex(of: "--check-quiz") {
-    guard i + 3 < args.count, let seconds = Double(args[i + 1]) else { usage("--check-quiz <seconds> <approve|changes|fresh|wait|write> <file>...") }
+    guard i + 3 < args.count, let seconds = Double(args[i + 1]) else { usage("--check-quiz <seconds> <approve|changes|fresh|giveup|late|wait|write> <file>...") }
     signal(SIGPIPE, SIG_IGN)
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
@@ -106,7 +106,7 @@ let content = Reader(settings: { home.settings })
 let locker: Locker
 if let i = args.firstIndex(of: "--auto") {
     guard i + 2 < args.count, let verdict = Verdict(name: args[i + 1], note: i + 3 < args.count ? args[i + 3] : nil), let seconds = Double(args[i + 2]) else {
-        usage("--auto none|approved|changes <seconds> [note]")
+        usage("--auto none|approved|blind|changes <seconds> [note]")
     }
     locker = AutoLocker(verdict: verdict, seconds: seconds)
 } else if args.contains("--window") {

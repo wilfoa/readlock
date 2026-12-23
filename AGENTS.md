@@ -18,7 +18,8 @@ This app can lock a person out of their own computer. These rules come before ev
 - **No lock without a running watchdog.** If it doesn't start, don't lock. If it stops, end the lock.
 - **If anything fails, Claude Code carries on.** `readlock hook` always exits 0, and prints nothing when something went wrong.
 - **The page asks, the app decides.** `reader.js` only sends messages. Time, answers and verdicts are checked in Swift, and the right answers aren't sent to the page before the person has answered.
-- **The timer always ends the lock.** A quiz can shorten a lock and must never lengthen it.
+- **The timer always ends the lock.** A quiz can shorten a lock and must never lengthen it: **Close** works when the time is up, however the quiz went.
+- **Failing the quiz never ends a lock early.** Giving up needs both the end of the timer and `roundsBeforeGivingUp` failed rounds, which is never less than 2.
 - **No lock is longer than `maxLockMinutes`, or than what's left of `dailyMinutes`.**
 - **Claude is called only when the person presses Quiz me.** Those calls cost them money. They run with hooks off, so ReadLock can't trigger itself.
 - **An unknown or mistyped option must exit with an error,** never fall through to a real lock.
@@ -58,11 +59,11 @@ The program is `build/ReadLock.app/Contents/MacOS/ReadLockApp`.
 |---|---|
 | `--page <file>...` | Prints the reading screen as HTML, to open in a browser |
 | `--check-page <seconds> <file>...` | Loads the reading screen in a hidden window and prints what it did, as JSON |
-| `--check-quiz <seconds> <scenario> <file>...` | Plays a quiz in a hidden window. The scenarios are `approve`, `changes`, `fresh`, `wait` and `write` |
+| `--check-quiz <seconds> <scenario> <file>...` | Plays a quiz in a hidden window. The scenarios are `approve`, `changes`, `fresh`, `giveup`, `late`, `wait` and `write` |
 | `--check-settings` | Uses the settings window and the pause popup in a hidden window, and prints what happened, as JSON. It changes settings, so it needs `READLOCK_HOME` and `READLOCK_NOTIFY_LOG` |
 | `--check-watchdog` | Starts and stops a watchdog, and checks that the app survives |
 | `--busy` | Says whether a microphone or camera is in use |
-| `--auto <none\|approved\|changes> <seconds> [note]` | Runs the app with a stand-in lock that ends by itself |
+| `--auto <none\|approved\|blind\|changes> <seconds> [note]` | Runs the app with a stand-in lock that ends by itself |
 | `--window` | Runs the app with the lock's content in an ordinary window |
 
 `--check-quiz` calls the real Claude, and costs money, unless `READLOCK_CLAUDE` points to `Tests/app/fake_claude.py`. All scenarios except `write` need the stand-in.
@@ -85,7 +86,7 @@ These environment variables help in tests:
 |---|---|
 | `Sources/ReadLockCore/` | All the logic that doesn't need a screen. Most changes and tests belong here |
 | `Sources/ReadLockApp/` | The menu bar app: the lock windows, the reading screen, notifications and calls to Claude |
-| `Sources/ReadLockApp/Resources/` | The reading screen (`reader.html`, `.css`, `.js`), the settings window and its popup (`settings.html`, `.css`, `.js`), and the prompt that writes questions |
+| `Sources/ReadLockApp/Resources/` | The reading screen (`reader.html`, `.css`, `.js`), the settings window and its popup (`settings.html`, `.css`, `.js`), the rubber stamp they share (`stamp.css`), and the prompt that writes questions |
 | `Sources/readlock/` | The small helper that the hooks run |
 | `Sources/readlock-watchdog/` | The process that ends a frozen lock |
 | `plugin/`, `.claude-plugin/` | The Claude Code plugin and its marketplace file |
@@ -106,7 +107,7 @@ One review, from start to finish:
 1. The `PostToolUse` hook notes a changed spec or plan in the session's notes file.
 2. The `Stop` or `PreToolUse` hook sends the noted documents to the app over a Unix socket, and waits.
 3. The app compares them with its history, and `Coordinator` decides when to warn and lock.
-4. The lock ends with a verdict: `none`, `approved` or `changes`.
+4. The lock ends with a verdict: `none`, `approved`, `blind` (approved after giving up on the quiz) or `changes`.
 5. The helper turns the verdict into the hook's output, and Claude Code carries on.
 
 ## Conventions

@@ -1,6 +1,6 @@
 :root{
   --ink:#1d2a49; --ink-line:#41537f; --text:#eef2fb; --soft:#b3bfda;
-  --paper:#fbfcfe; --paper-text:#1a2232; --paper-soft:#56617a; --rule:#d9deea; --marker:#ffe14d; --marker-soft:#fff3a6; --red:#b3372f;
+  --paper:#fbfcfe; --paper-text:#1a2232; --paper-soft:#56617a; --rule:#d9deea; --marker:#ffe14d; --marker-soft:#fff3a6;
   --ui:system-ui,-apple-system,"SF Pro Text",sans-serif; --read:ui-serif,"New York",Charter,Georgia,serif;
   /* the uneven ends of a highlighter stroke */
   --stroke:polygon(0 16%,.5% 2%,38% 8%,99.4% 0,100% 34%,99.6% 93%,60% 100%,.4% 92%);
@@ -24,6 +24,7 @@ p{margin:0 0 10px}
 
 /* A setting is a sentence. Its value is highlighted, and the slider is the highlighter. */
 .line{margin:0 0 26px}
+.line.gap{margin-top:30px}
 .line label{display:block;font:22px/1.4 var(--read);margin-bottom:6px}
 mark{color:inherit;font-weight:600;padding:.04em .28em;margin:0 -.06em;background:linear-gradient(var(--marker),var(--marker));font-variant-numeric:tabular-nums;clip-path:var(--stroke);white-space:nowrap}
 input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:30px;margin:0;background:none;border-radius:6px}
@@ -85,8 +86,6 @@ dialog p{font:18px/1.5 var(--read);margin:0 0 18px}
 dialog .change{font:15px/1.45 var(--ui);border-left:3px solid var(--red);padding-left:12px;margin-bottom:10px}
 dialog .record{font:14px/1.45 var(--ui);color:var(--paper-soft)}
 dialog p:empty{display:none}
-.stamp{width:max-content;max-width:100%;margin:0 0 26px -6px;padding:5px 16px 6px;border:4px solid var(--red);border-radius:7px;color:var(--red);font:800 27px/1.1 var(--ui);text-transform:uppercase;letter-spacing:.05em;transform:rotate(-7deg);
-  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -6 4.3'/%3E%3C/filter%3E%3Crect width='220' height='120' filter='url(%23n)'/%3E%3C/svg%3E")}
 .choice{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:26px}
 .stay{border:0;background:var(--marker);color:var(--paper-text);font-weight:600;font-size:16px;padding:12px 24px;border-radius:8px}
 .stay:hover{background:#ffd91f}
@@ -99,11 +98,9 @@ dialog p:empty{display:none}
 .alone dialog::backdrop{background:var(--paper)}
 
 @media (prefers-reduced-motion:no-preference){
-  dialog[open] .stamp{animation:slam .34s cubic-bezier(.2,.9,.3,1) .22s backwards}
   dialog[open]{animation:jolt .22s ease-out .4s}
   .switch input::after{transition:left .15s}
   .bar i{transition:width .2s}
 }
-@keyframes slam{from{transform:rotate(-19deg) scale(2.6);opacity:0}60%{opacity:1}to{transform:rotate(-7deg)}}
 @keyframes jolt{30%{transform:translate(2px,4px) rotate(.35deg)}65%{transform:translate(-1px,-1px)}}
 @media (max-width:780px){.desk{grid-template-columns:minmax(0,1fr) 220px}.text{padding-inline:32px}.time{font-size:46px}.clock{padding-inline:20px}}

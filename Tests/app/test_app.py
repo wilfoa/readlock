@@ -300,6 +300,30 @@ class App(unittest.TestCase):
         self.assertIn("0 of 1 right", q["review2"]["text"]); self.assertIn("third?", q["fresh"]["text"])
         self.assertEqual(q["verdicts"], ["approved"])
 
+    def test_giving_up_takes_three_failed_rounds_and_the_end_of_the_timer(self):
+        q = self.check_quiz("giveup")
+        self.assertRegex(q["first"]["text"], r"Locked for 0:\d\d more"); self.assertIn("1 of 3 failed rounds. After 3, and once the time is up, you can give up.", q["first"]["text"])
+        self.assertRegex(q["third"]["text"], r"I give up in 0:\d\d")                            # failed often enough, but the timer still runs
+        self.assertEqual((q["third"]["giveUp"], q["thirdButtonOff"], q["tooEarly"]), (False, True, []))
+        self.assertEqual((q["over"]["giveUp"], q["over"]["closeOff"], q["over"]["approveOff"]), (True, False, True))
+        self.assertIn("Time is up", q["over"]["text"]); self.assertNotIn("I give up in", q["over"]["text"])
+        self.assertIn("I don't know what I'm approving", q["confession"]["text"])
+        self.assertEqual((q["disabledBefore"], q["unadmitted"], q["disabledAfter"]), (True, [], False))  # you have to admit it first
+        self.assertIn("third?", q["backAgain"]["text"])                                        # and you can still change your mind
+        self.assertEqual(q["verdicts"], ["blind"])
+
+    def test_the_end_of_the_timer_alone_lets_you_close_but_not_approve(self):
+        q = self.check_quiz("late")
+        self.assertEqual((q["before"]["approveOff"], q["before"]["giveUp"]), (False, False))   # a short document, and no quiz failed yet
+        self.assertEqual((q["failed"]["approveOff"], q["failed"]["giveUp"], q["failed"]["closeOff"]), (True, False, False))
+        self.assertIn("2 of 3 failed rounds. After 3, you can give up.", q["failed"]["text"]); self.assertIn("To approve, pass the quiz", q["failed"]["note"])
+        self.assertEqual(q["refused"], [])                                                     # made-up approvals do nothing
+        self.assertEqual(q["verdicts"], ["none"])                                              # the timer always ends the lock
+
+    def test_claude_is_told_when_you_gave_up(self):
+        self.start_app("blind"); self.note(); out, _ = self.stop()
+        self.assertIn("don't know what they're approving", json.loads(out.stdout)["reason"])
+
     def check_settings(self, **env):
         r = subprocess.run([str(APP), "--check-settings"], env={**self.env, **env}, capture_output=True, text=True, timeout=50)
         self.assertEqual(r.returncode, 0, r.stderr)

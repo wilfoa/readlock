@@ -44,7 +44,7 @@ final class PlainWindow: NSWindow {
     private func load() {
         loaded = false
         web?.loadHTMLString(resource("settings", "html")
-            .replacingOccurrences(of: "/*STYLE*/", with: resource("settings", "css"))
+            .replacingOccurrences(of: "/*STYLE*/", with: resource("settings", "css") + resource("stamp", "css"))
             .replacingOccurrences(of: "/*SCRIPT*/", with: resource("settings", "js"))
             .replacingOccurrences(of: "<!--MODE-->", with: alone ? "alone" : ""), baseURL: nil)
     }

@@ -2,7 +2,7 @@ import Foundation
 
 /// A setting that was changed so that you read less.
 public enum Loosening: String, Sendable {
-    case dailyMinutes, maxLockMinutes, minutesBetweenLocks, wordsPerMinute, reviewWords, folders, nameEndings, excludedFolders
+    case dailyMinutes, maxLockMinutes, minutesBetweenLocks, wordsPerMinute, reviewWords, roundsBeforeGivingUp, folders, nameEndings, excludedFolders
 }
 
 /// What got looser between these two, or nil. The quiz is never looser or stricter: it's a way out, but one you have to earn.
@@ -12,6 +12,7 @@ public func loosening(from old: Settings, to new: Settings) -> Loosening? {
     if new.minutesBetweenLocks > old.minutesBetweenLocks { return .minutesBetweenLocks }
     if new.wordsPerMinute > old.wordsPerMinute { return .wordsPerMinute }
     if new.reviewWords > old.reviewWords { return .reviewWords }
+    if new.roundsBeforeGivingUp < old.roundsBeforeGivingUp { return .roundsBeforeGivingUp }
     if !missing(old.folders + old.extraFolders, from: new.folders + new.extraFolders).isEmpty { return .folders }
     if !missing(old.nameEndings, from: new.nameEndings).isEmpty { return .nameEndings }
     if !missing(new.excludedFolders, from: old.excludedFolders).isEmpty { return .excludedFolders }
@@ -81,6 +82,11 @@ public func shame(from old: Settings, to new: Settings, facts: ShameFacts, pick:
         change = "\(new.reviewWords.formatted(.number.locale(english))) words have to change before a document locks again, up from \(old.reviewWords.formatted(.number.locale(english)))."
         jokes = [("Probably fine", "What's \(new.reviewWords.formatted(.number.locale(english))) words between friends?", "Claude could swap out your whole login system in that. You'd find out the way your users do."),
                  ("Trust me", "“Small edits only”", "Famous last words. Well, they would be, if you'd read the last words.")]
+    case .roundsBeforeGivingUp:
+        let n = new.roundsBeforeGivingUp
+        change = "You can give up on a quiz after \(n) failed rounds instead of \(old.roundsBeforeGivingUp)."
+        jokes = [("Quitter", "Planning to fail, are we?", "Most people wait until they've lost before they look for the exit. You're having it widened in advance."),
+                 ("Training wheels", "It's an open-book test", "The book is on the screen. It's the only thing on the screen. And you'd like to give up sooner.")]
     case .folders:
         let gone = missing(old.folders + old.extraFolders, from: new.folders + new.extraFolders).map { $0.count > 1 && $0.hasSuffix("/") ? String($0.dropLast()) : $0 }
         change = "Files in \(listed(gone)) won't always lock any more."
@@ -110,6 +116,15 @@ public func pauseShame(facts: ShameFacts, pick: Int) -> Shame {
         ? ("Zero", "Tired already?", "You've been locked for 0 minutes today. What exactly are you resting from?")
         : ("So brave", "You've suffered enough", "\(minutes(Double(facts.minutesToday)).capitalizedFirst) of reading today. In a row, some of it. Songs will be sung. By someone who's read them."), at: 0)
     return popup(jokes, change: "Nothing locks for an hour.", verb: "Pause it", facts: facts, pick: pick)
+}
+
+/// The page where you give up on the quiz, after failing it this many times.
+public func giveUpShame(rounds: Int, pick: Int) -> Shame {
+    let jokes: [Joke] = [("Rubber stamp", "You could be replaced by a stamp", "And the stamp wouldn't have needed \(rounds) tries to get here."),
+                         ("LGTM", "\(rounds) failed rounds, open book", "The answers were on the screen. Nothing else was on the screen. We made sure of that."),
+                         ("Participant", "Guessing gets one in four right", "You read the document first, and it seems to have slowed you down.")]
+    let joke = jokes[abs(pick % jokes.count)]
+    return Shame(stamp: joke.stamp, title: joke.title, body: joke.body, change: "This approves the document. Claude is told that you don't understand it.", record: "", loosen: "Approve it anyway")
 }
 
 private func popup(_ jokes: [Joke], change: String, verb: String, facts: ShameFacts, pick: Int) -> Shame {

@@ -29,17 +29,18 @@ public struct Request: Codable, Equatable, Sendable {
     }
 }
 
-/// How a review ended. `changes` carries what you want changed.
+/// How a review ended. `changes` carries what you want changed. `blind` is an approval by someone who gave up on the quiz.
 public enum Verdict: Equatable, Sendable {
-    case none, approved, changes(String)
+    case none, approved, blind, changes(String)
 
     public var name: String {
-        switch self { case .none: "none"; case .approved: "approved"; case .changes: "changes" }
+        switch self { case .none: "none"; case .approved: "approved"; case .blind: "blind"; case .changes: "changes" }
     }
     public init?(name: String, note: String? = nil) {
         switch name {
         case "none": self = .none
         case "approved": self = .approved
+        case "blind": self = .blind
         case "changes": self = .changes(note ?? "")
         default: return nil
         }
@@ -104,6 +105,7 @@ public func verdictMessage(_ verdict: Verdict, _ documents: [String]) -> String?
     switch verdict {
     case .none: nil
     case .approved: "The user reviewed \(listed(documents)) in ReadLock and approved. Take your normal next step. If it needs a decision from them, ask."
+    case .blind: "The user approved \(listed(documents)) in ReadLock, but failed its quiz and said they don't know what they're approving. Take your normal next step, but first tell them in a few plain sentences what you're about to do and what could go wrong. If it needs a decision from them, ask."
     case .changes(let note): "The user reviewed \(listed(documents)) in ReadLock and hasn't approved it yet. They wrote this about it in ReadLock:\n\n\(note)\n\nRevise the document to match, or ask them if it's unclear. Don't start building from it."
     }
 }

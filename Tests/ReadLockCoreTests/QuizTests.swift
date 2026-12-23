@@ -118,6 +118,31 @@ func point(_ name: String, guess: Double = 0.2) -> QuizPoint {
         q.add([]); #expect(q.phase == .unavailable)
     }
 
+    @Test func givingUpIsOfferedAfterEnoughFailedRounds() {
+        var q = ready("a", "b"); q.start()
+        #expect(!q.isFailing)
+        q.submit([0, 1])
+        #expect(q.failedRounds == 1 && q.isFailing && !q.canGiveUp(after: 2))
+        q.next(); q.submit([9])                                 // not an answer, so not a round
+        #expect(q.failedRounds == 1)
+        q.submit([0])
+        #expect(q.canGiveUp(after: 2))
+        q.next()
+        #expect(q.phase == .writing && q.canGiveUp(after: 2))   // still there while new questions are written
+        q.fail()
+        #expect(q.phase == .unavailable && q.canGiveUp(after: 2))
+    }
+
+    @Test func givingUpTakesAtLeastOneRetryAndEndsWhenYouPass() {
+        var q = ready("a", "b"); q.start(); q.submit([0, 0])
+        #expect([-1, 0, 1].allSatisfy { !q.canGiveUp(after: $0) })
+        q.next(); q.submit([1, 0])
+        #expect([-1, 0, 1, 2].allSatisfy { q.canGiveUp(after: $0) })
+        q.add([QuizPoint(point: "b", questions: [question("b three")])])
+        q.next(); q.submit([1])
+        #expect(q.phase == .passed && !q.isFailing && !q.canGiveUp(after: 2))
+    }
+
     @Test func madeUpAnswersChangeNothing() {
         var q = ready("a", "b")
         q.submit([1, 1]); #expect(q.phase == .ready)
@@ -277,6 +302,15 @@ actor Seen2 { var all: [String] = []; func add(_ s: String) { all.append(s) } }
         let stop = try #require(hookOutput(event: "Stop", verdict: .changes("Use UTC"), documents: ["/r/x-design.md"]))
         #expect(stop.contains("Use UTC") && stop.contains("\"block\"") && stop.contains("/r/x-design.md") && !stop.contains("approved."))
         #expect(try #require(hookOutput(event: "PreToolUse", verdict: .changes("Use UTC"), documents: ["/r/x-design.md"])).contains("additionalContext"))
+    }
+
+    @Test func claudeIsToldWhenYouApprovedWithoutUnderstanding() throws {
+        #expect(Verdict(name: "blind") == .blind && Verdict.blind.name == "blind" && Verdict.blind.outcome == .approved)
+        let response = Response(id: UUID(), verdict: .blind)
+        #expect(try JSONDecoder().decode(Response.self, from: JSONEncoder().encode(response)) == response)
+        let told = try #require(verdictMessage(.blind, ["/r/a-plan.md"]))
+        #expect(told.contains("approved") && told.contains("don't know what they're approving") && told.contains("what could go wrong"))
+        #expect(try #require(hookOutput(event: "Stop", verdict: .blind, documents: ["/r/a-plan.md"])).contains("block"))
     }
 
     @Test func aRevisionAfterChangesAlwaysLocks() throws {

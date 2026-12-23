@@ -14,7 +14,7 @@ public enum Outcome: String, Codable, Sendable { case closed, approved, skipped,
 
 extension Verdict {
     public var outcome: Outcome {
-        switch self { case .none: .closed; case .approved: .approved; case .changes: .changes }
+        switch self { case .none: .closed; case .approved, .blind: .approved; case .changes: .changes }
     }
 }
 

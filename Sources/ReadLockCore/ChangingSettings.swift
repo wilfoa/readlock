@@ -7,7 +7,8 @@ extension Settings {
         func range(_ usual: ClosedRange<Double>, _ now: Double) -> ClosedRange<Double> { min(usual.lowerBound, now)...max(usual.upperBound, now) }
         return ["dailyMinutes": range(5...240, dailyMinutes), "maxLockMinutes": range(1...60, maxLockMinutes),
                 "minutesBetweenLocks": range(0...60, minutesBetweenLocks), "wordsPerMinute": range(100...1000, wordsPerMinute),
-                "reviewWords": range(50...2000, Double(reviewWords)), "warningSeconds": range(5...60, warningSeconds)]
+                "reviewWords": range(50...2000, Double(reviewWords)), "warningSeconds": range(5...60, warningSeconds),
+                "roundsBeforeGivingUp": range(2...10, Double(roundsBeforeGivingUp))]
     }
 
     /// These settings with one of them changed, or nil if the value makes no sense for it.

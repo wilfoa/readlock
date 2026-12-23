@@ -6,7 +6,7 @@ import WebKit
 /// The countdown runs here and pauses while the display sleeps or macOS is locked. The page can't navigate anywhere.
 @MainActor final class Reader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     let settings: () -> Settings
-    private var countdown = Countdown(seconds: 0, start: Date())
+    var countdown = Countdown(seconds: 0, start: Date())
     private var web: WKWebView?
     private var finish: ((Verdict) -> Void)?
     private var canApprove = false
@@ -50,7 +50,7 @@ import WebKit
         }.joined()
         let minutes = Int(seconds) / 60, rest = Int(seconds) % 60
         return resource("reader", "html")
-            .replacingOccurrences(of: "/*STYLE*/", with: resource("reader", "css"))
+            .replacingOccurrences(of: "/*STYLE*/", with: resource("reader", "css") + resource("stamp", "css"))
             .replacingOccurrences(of: "/*SCRIPT*/", with: resource("reader", "js"))
             .replacingOccurrences(of: "<!--TIME-->", with: "\(minutes):\(String(format: "%02d", rest))")
             .replacingOccurrences(of: "<!--NOTE-->", with: whyThisLong(words: words, seconds: seconds, settings: settings))
@@ -94,7 +94,8 @@ import WebKit
         case "submit": quiz?.submit(body["picks"] as? [Int] ?? [])
         case "next": quiz?.next()
         case "close" where over || passed: finish?(.none)
-        case "approve" where passed || (over && canApprove): finish?(.approved)
+        case "approve" where passed || (over && canApprove && quiz?.quiz.isFailing != true): finish?(.approved)
+        case "giveup" where over && quiz?.canGiveUp == true && body["admitted"] as? Bool == true: finish?(.blind)
         case "changes" where passed:
             let note = (body["note"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if !note.isEmpty { finish?(.changes(String(note.prefix(longestNote)))) }

@@ -9,11 +9,13 @@ import ReadLockCore
     private let writer: QuizWriter?
     private let spent: Spent
     private let log: @MainActor (String) -> Void
+    private let roundsBeforeGivingUp: Int
+    private let turn = Int.random(in: 0..<60)
     private var task: Task<Void, Never>?
 
     /// No writer means no quiz, for example when Claude Code isn't installed.
-    init(readings: [Reading], writer: QuizWriter?, spent: Spent = Spent(), log: @escaping @MainActor (String) -> Void) {
-        self.readings = readings; self.writer = writer; self.spent = spent; self.log = log
+    init(readings: [Reading], writer: QuizWriter?, spent: Spent = Spent(), roundsBeforeGivingUp: Int = Settings().roundsBeforeGivingUp, log: @escaping @MainActor (String) -> Void) {
+        self.readings = readings; self.writer = writer; self.spent = spent; self.roundsBeforeGivingUp = roundsBeforeGivingUp; self.log = log
         if writer == nil { quiz.fail() }
     }
 
@@ -25,7 +27,7 @@ import ReadLockCore
         let runner = ClaudeRunner(path: path, model: settings.quizModel)
         let writer = QuizWriter(template: resource("quiz-prompt", "md"), ask: { try await runner.ask($0, $1, $2) },
                                 note: { line in Task { @MainActor in log("quiz: \(line)") } })
-        return QuizMaker(readings: readings, writer: writer, spent: runner.spent, log: log)
+        return QuizMaker(readings: readings, writer: writer, spent: runner.spent, roundsBeforeGivingUp: settings.roundsBeforeGivingUp, log: log)
     }
 
     private func write(_ make: @escaping @Sendable (QuizWriter) async throws -> [QuizPoint]) {
@@ -65,12 +67,20 @@ import ReadLockCore
 
     func next() { quiz.next(); onChange() }
 
+    /// Whether you've failed often enough. The reader also waits for the timer.
+    var canGiveUp: Bool { quiz.canGiveUp(after: roundsBeforeGivingUp) }
+
     func cancel() { task?.cancel(); task = nil; onChange = {} }
 
     /// What the page may know. The right answers are in it only for questions already answered.
     var pageState: String {
         var state: [String: Any] = ["phase": quiz.phase.rawValue, "round": quiz.set.first?.text ?? ""]
         if quiz.phase == .asking { state["questions"] = quiz.set.map { ["text": $0.text, "options": $0.options] as [String: Any] } }
+        if quiz.isFailing { state["failed"] = quiz.failedRounds; state["toFail"] = roundsBeforeGivingUp }
+        if canGiveUp {
+            let joke = giveUpShame(rounds: quiz.failedRounds, pick: turn + quiz.failedRounds)
+            state["giveUp"] = ["stamp": joke.stamp, "title": joke.title, "body": joke.body, "change": joke.change, "anyway": joke.loosen]
+        }
         if quiz.phase == .passed { state["longestNote"] = longestNote }
         if quiz.phase == .review {
             state["total"] = quiz.set.count

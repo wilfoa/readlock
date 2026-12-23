@@ -71,6 +71,7 @@ For a short document, with fewer than 300 words to read, there's also **Approve*
 | You want to | Do this |
 |---|---|
 | Finish sooner | Pass the [quiz](#quiz-me) |
+| Approve without passing the quiz | Fail it three times, wait for the timer, then press **I give up** and [admit it](#giving-up) |
 | Step away from your desk | Press **Ctrl-Cmd-Q**. Your Mac locks as usual, and ReadLock is still there when you're back. The timer waits for you |
 | Get out right now | **Press and hold the power button** until the Mac turns off. You lose unsaved work in other apps, and the document counts as skipped, not approved |
 
@@ -86,9 +87,23 @@ Press **Quiz me** at any moment during a lock. Claude writes a few questions abo
 </p>
 
 - **Every answer has to be right.** If you miss some, you see the correct answers, why, and the passage that proves it. Then you get new questions on the same points.
-- **You stay locked while you answer**, and the timer keeps running. A quiz can shorten a lock, but never makes it longer.
+- **You stay locked while you answer**, and the timer keeps running. The time left is on every page of the quiz. A quiz can shorten a lock, but never makes it longer.
 - **The questions take a minute or so to write.** Keep reading until they're ready, and go back to the document whenever you like.
 - **When you pass, you have the last word.** Approve the document, or write what's wrong with it and send that to Claude.
+
+### Giving up
+
+Failing the quiz never gets you out early. But once you've failed three rounds **and** the timer has ended, there's **I give up**. You have to tick a box that says "I don't know what I'm approving", and then you can approve the document anyway.
+
+<p align="center">
+  <img src="docs/images/give-up.png" alt="A red rubber stamp that says Rubber stamp. You could be replaced by a stamp. And the stamp wouldn't have needed 3 tries to get here. Below it, a ticked box says I don't know what I'm approving, above two buttons: Fine, I'll read, and a smaller Approve it anyway." width="620">
+</p>
+
+Claude is told exactly that. It carries on, but first it tells you in plain words what it's about to do and what could go wrong.
+
+When the timer ends, you can always just **Close**, however the quiz went. That doesn't approve anything. And once you've failed a round, even a short document's **Approve** button waits until you pass or give up.
+
+You can change the number of rounds in the [settings](#settings). It's at least two, so there's always a retry.
 
 ## Install
 
@@ -171,6 +186,7 @@ You can also edit `~/Library/Application Support/ReadLock/settings.json` yoursel
 | `wordsPerMinute` | `230` | Your reading speed, which sets the timer |
 | `reviewWords` | `300` | How many words must change before a document locks again. Anything shorter than this also gets **Approve** |
 | `quiz` | `true` | Whether locks have the **Quiz me** button |
+| `roundsBeforeGivingUp` | `3` | How many rounds of the quiz you have to fail before you can give up, once the timer has ended too. A round is one set of answers with a mistake in it. The lowest is 2, and a number like `1000` means never |
 | `quizModel` | `"haiku"` | The Claude model that writes the questions. `"sonnet"` and `"opus"` cost several times more |
 | `extraFolders` | none | Your own folders whose Markdown files always count, on top of `folders` |
 | `folders` | the five above | The built-in folders. Setting this replaces them, so use `extraFolders` to add one |

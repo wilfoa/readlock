@@ -22,4 +22,5 @@ Debug builds only: every lock ends by itself after at most 120 seconds, and at o
 | 12a | Open Settings from the menu, drag the daily limit down, press Escape, then do it again and loosen it | The stamp lands, Escape puts the slider back, and the second time it's saved | |
 | 12b | Leave Settings and the pause popup open when a lock starts | Both close, and the lock has the keyboard | |
 | 12c | Settings and the popup with the keyboard alone, then with VoiceOver | Every setting can be reached and is read with its value, and the popup is read when it opens | |
+| 12d | Fail the quiz three times during a lock, wait for the timer, then give up with the keyboard alone and VoiceOver on | I give up counts down with the timer and works only when it ends, the box is read out, Approve it anyway works only once it's ticked, and Claude explains before it carries on | |
 | 13 | Uninstall | ReadLock, its plugin and its login item are gone, and it asks before deleting the history | |

@@ -10,6 +10,7 @@ import Testing
         #expect(s.warningSeconds == 10)
         #expect(s.dailyMinutes == 60)
         #expect(s.maxLockMinutes == 20)
+        #expect(s.roundsBeforeGivingUp == 3)
         #expect(s.minutesBetweenLocks == 5)
         #expect(s.nameEndings == ["spec", "plan", "design", "rfc", "prd"])
     }

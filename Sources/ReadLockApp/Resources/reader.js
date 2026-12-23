@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-let minute = -1, finished = false;
+let minute = -1, finished = false, secondsLeft = null;
 
 function clockText(s) {
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0');
@@ -23,10 +23,21 @@ function update(left, total, paused) {
     finished = true;
     $('#cl').textContent = 'You can go';
     $('#note').textContent = 'Whether you read it is between you and the document.';
-    document.querySelectorAll('#close, #approve').forEach(b => { b.disabled = false; });
+    $('#close').disabled = false;
     $('#exit').textContent = '';
-    $('#live').textContent = 'Time is up. You can close.';
+    $('#live').textContent = state.giveUp ? 'Time is up. You can close, or give up on the quiz.' : 'Time is up. You can close.';
+    label();
   }
+  secondsLeft = left;
+  showTime();
+}
+
+// The time left, on the quiz itself. Giving up waits for it too.
+function showTime() {
+  const line = $('#quiz .left'), g = $('#quiz .giveup'), tally = $('#quiz .tally');
+  if (tally) tally.textContent = `${state.failed} of ${state.toFail} failed rounds. After ${state.toFail}, ${finished ? '' : 'and once the time is up, '}you can give up.`;
+  if (line) line.textContent = finished ? 'Time is up. You can close this, or keep going.' : secondsLeft == null ? '' : `Locked for ${clockText(secondsLeft)} more`;
+  if (g) { g.disabled = !finished; g.textContent = finished || secondsLeft == null ? 'I give up' : `I give up in ${clockText(secondsLeft)}`; }
 }
 
 function send(action, more) { window.webkit?.messageHandlers?.readlock?.postMessage({ action, ...more }); }
@@ -34,7 +45,7 @@ $('#close').addEventListener('click', () => send('close'));
 $('#approve')?.addEventListener('click', () => send('approve'));
 
 // The quiz. The app says which phase it's in and grades the answers; this only draws it and sends picks.
-let state = { phase: 'off' }, picks = [], at = 0, open = false;
+let state = { phase: 'off' }, picks = [], at = 0, open = false, confessing = false;
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -54,14 +65,19 @@ function show(quiz) {
 function label() {
   const b = $('#quizme'), p = state.phase, begun = !!state.round;
   b.hidden = p === 'off' || p === 'unavailable';
+  $('#giveup').hidden = !state.giveUp || !finished || (confessing && open);
+  if ($('#approve')) $('#approve').disabled = !finished || !!state.failed;       // you've shown you don't know what's in it
   b.textContent = open ? 'Back to the document' : begun ? 'Back to the quiz' : 'Quiz me';
-  $('#quiznote').textContent = p === 'unavailable' ? 'No quiz this time. Read until the time is up.' : begun ? ''
+  $('#quiznote').textContent = p === 'unavailable' ? 'No quiz this time. Read until the time is up.'
+    : begun ? (finished && state.failed && $('#approve') ? `To approve, pass the quiz${state.giveUp ? ' or give up' : ''}.` : '')
     : p === 'writing' ? 'Claude is writing your questions.' : 'Get every question right and you can go.' + (p === 'idle' ? ' Claude needs about a minute to write them.' : '');
 }
 function sheet(...parts) {
   const s = el('div', null, 'sheet'); s.append(...parts);
+  if (state.phase !== 'passed' && !confessing) s.prepend(el('p', '', 'left'));
   $('#quiz').replaceChildren(s); $('#quiz').scrollTop = 0;
   s.querySelector('h1, legend')?.setAttribute('tabindex', '-1');
+  showTime();
 }
 
 function drawQuestion() {
@@ -96,7 +112,34 @@ function drawReview() {
       d.append(el('h2', m.text), was, is, el('p', 'From the document', 'soft'), ...m.quotes.map(q => el('blockquote', q)));
       return d;
     }),
-    row(button('New questions', () => send('next'), 'main')));
+    ...(state.giveUp ? [] : [el('p', '', 'soft tally')]),
+    state.giveUp ? row(button('New questions', () => send('next'), 'main'), button('I give up', confess, 'giveup')) : row(button('New questions', () => send('next'), 'main')));
+}
+
+// For someone who keeps failing, once the time is up: they can approve anyway, but have to say what they're doing first.
+function confess() {
+  confessing = true;
+  const g = state.giveUp, stamp = el('div', g.stamp, 'stamp'), admit = el('label', null, 'admit'), tick = el('input');
+  stamp.setAttribute('aria-hidden', 'true');
+  tick.type = 'checkbox'; tick.id = 'admit';
+  admit.append(tick, el('span', 'I don\'t know what I\'m approving.'));
+  const anyway = button(g.anyway, () => send('giveup', { admitted: tick.checked }), 'shy');
+  anyway.id = 'anyway'; anyway.disabled = true;
+  tick.addEventListener('change', () => { anyway.disabled = !tick.checked; });
+  const back = button('Fine, I\'ll read', () => { confessing = false; draw(); }, 'main'); back.id = 'back';
+  sheet(stamp, el('h1', g.title), el('p', g.body), admit, el('p', g.change, 'plain'), row(back, anyway));
+  show(true);
+}
+$('#giveup').addEventListener('click', confess);
+
+// Back to wherever the quiz is by now.
+function draw() {
+  if (state.phase === 'ready') return send('quiz');
+  if (state.phase === 'asking') { if (!picks.length) at = 0; drawQuestion(); }
+  else if (state.phase === 'review') drawReview();
+  else if (state.phase === 'writing') drawWaiting();
+  else return show(false);
+  show(true);
 }
 
 function drawPassed() {
@@ -115,6 +158,7 @@ function quiz(s) {
   const was = state, same = was.phase === s.phase && was.round === s.round;
   state = s;
   if (same) return label();
+  if (confessing) { if (s.phase === 'asking') { picks = []; at = 0; } return label(); }      // don't pull the page away from under them
   if (s.phase === 'asking') { picks = []; at = 0; drawQuestion(); show(was.phase !== 'off'); }
   else if (s.phase === 'review') { drawReview(); show(true); }
   else if (s.phase === 'passed') { drawPassed(); show(true); }

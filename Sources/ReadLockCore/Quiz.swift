@@ -83,6 +83,8 @@ public struct Quiz: Sendable {
     /// The questions being asked, one for each point still open.
     public private(set) var set: [Question] = []
     public private(set) var missed: [Miss] = []
+    /// How many times you've handed in answers and missed something.
+    public private(set) var failedRounds = 0
     private var open: [QuizPoint] = []
     private var seen: Set<String> = []
     private var failed = false
@@ -134,9 +136,16 @@ public struct Quiz: Sendable {
         let wrong = set.indices.filter { picks[$0] != set[$0].right }
         missed = wrong.map { Miss(question: set[$0], picked: picks[$0]) }
         open = wrong.map { open[$0] }
+        if !wrong.isEmpty { failedRounds += 1 }
         phase = wrong.isEmpty ? .passed : .review
         return true
     }
+
+    /// You've missed something, and haven't passed since. The end of the timer still lets you go, but not approve.
+    public var isFailing: Bool { failedRounds > 0 && phase != .passed }
+
+    /// Whether you've failed often enough to approve without understanding, once the timer has ended too. It always takes at least one retry.
+    public func canGiveUp(after rounds: Int) -> Bool { isFailing && failedRounds >= max(2, rounds) }
 
     /// Done with the review: new questions on what was missed, once there are any.
     public mutating func next() {

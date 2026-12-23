@@ -18,6 +18,8 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Whether locks offer a quiz, and which model writes it.
     public var quiz = true
     public var quizModel = "haiku"
+    /// How many rounds of the quiz you have to fail before you can approve without understanding, once the timer has ended. At least 2, so there's always a retry.
+    public var roundsBeforeGivingUp = 3
 
     public init() {}
 
@@ -42,6 +44,8 @@ public struct Settings: Codable, Equatable, Sendable {
         try read(.minutesBetweenLocks, &minutesBetweenLocks)
         try read(.quiz, &quiz)
         try read(.quizModel, &quizModel)
+        try read(.roundsBeforeGivingUp, &roundsBeforeGivingUp)
+        roundsBeforeGivingUp = max(2, roundsBeforeGivingUp)
     }
 
     /// Defaults when the file is missing or can't be read. In the second case the quiz stays off: you may have turned it off in there.

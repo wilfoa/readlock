@@ -86,6 +86,8 @@ import Testing
         #expect(try loosening("minutesBetweenLocks", 30) == .minutesBetweenLocks)
         #expect(try loosening("wordsPerMinute", 500) == .wordsPerMinute)
         #expect(try loosening("reviewWords", 1000) == .reviewWords)
+        #expect(try loosening("roundsBeforeGivingUp", 2) == .roundsBeforeGivingUp)
+        #expect(try loosening("roundsBeforeGivingUp", 6) == nil)
         #expect(try loosening("folders", ["docs/plans/"]) == .folders)
         #expect(try loosening("nameEndings", ["plan"]) == .nameEndings)
         #expect(try loosening("excludedFolders", s.excludedFolders + ["drafts"]) == .excludedFolders)
@@ -106,7 +108,7 @@ import Testing
 }
 
 @Suite struct ShameTests {
-    let looser: [(String, Any)] = [("dailyMinutes", 15), ("maxLockMinutes", 3), ("minutesBetweenLocks", 45), ("wordsPerMinute", 900), ("reviewWords", 1500),
+    let looser: [(String, Any)] = [("dailyMinutes", 15), ("maxLockMinutes", 3), ("minutesBetweenLocks", 45), ("wordsPerMinute", 900), ("reviewWords", 1500), ("roundsBeforeGivingUp", 2),
                                    ("folders", ["docs/plans/"]), ("nameEndings", ["plan"]), ("excludedFolders", ["tmp", "temp", "scratch", "scratchpad", "memory", ".claude", "drafts"])]
 
     @Test func everyLooseningHasSeveralJokesAndSaysWhatChanges() throws {
@@ -126,6 +128,7 @@ import Testing
         func change(_ key: String, _ value: Any) throws -> String? { shame(from: Settings(), to: try #require(Settings().changing(key, to: value)), facts: ShameFacts(), pick: 0)?.change }
         #expect(try change("dailyMinutes", 15) == "The most you're locked in a day goes from 60 to 15 minutes.")
         #expect(try change("maxLockMinutes", 1) == "The longest lock goes from 20 minutes to 1 minute.")
+        #expect(try change("roundsBeforeGivingUp", 2) == "You can give up on a quiz after 2 failed rounds instead of 3.")
         #expect(try change("nameEndings", ["spec", "plan", "design", "rfc"]) == "Files ending in “prd” won't lock any more.")
         #expect(try change("folders", ["docs/plans/"]) == "Files in docs/superpowers/specs, docs/superpowers/plans, docs/specs and .claude/plans won't always lock any more.")
     }
@@ -146,6 +149,21 @@ import Testing
         #expect(pauseShame(facts: ShameFacts(times: 0), pick: 0).record == "")
         #expect(pauseShame(facts: ShameFacts(times: 1), pick: 0).record.contains("once before"))
         #expect(pauseShame(facts: ShameFacts(times: 7), pick: 0).record.contains("7 times before"))
+    }
+
+    @Test func givingUpHasJokesOfItsOwn() {
+        let all = (0..<12).map { giveUpShame(rounds: 3, pick: $0) }
+        #expect(Set(all.map(\.title)).count >= 3)
+        #expect(all.allSatisfy { $0.loosen == "Approve it anyway" && $0.change.contains("Claude is told") })
+        #expect(all.contains { ($0.title + $0.body).contains("3 ") })
+    }
+
+    @Test func givingUpCantBeSetBelowTwoRounds() throws {
+        for n in [-3, 0, 1] {
+            #expect(Settings().changing("roundsBeforeGivingUp", to: n)?.roundsBeforeGivingUp == 2)
+            let typed = try JSONDecoder().decode(Settings.self, from: Data("{\"roundsBeforeGivingUp\": \(n)}".utf8))      // in the file, by hand
+            #expect(typed.roundsBeforeGivingUp == 2 && typed.limits["roundsBeforeGivingUp"] == 2...10)
+        }
     }
 
     @Test func pausingHasJokesOfItsOwn() {
