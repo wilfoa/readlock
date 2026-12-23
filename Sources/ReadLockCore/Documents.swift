@@ -1,10 +1,10 @@
 import Foundation
 
-/// A spec or plan: Markdown in one of the superpowers folders, or named like one outside scratch and temporary folders.
+/// A spec or plan: Markdown in one of the folders for them, or named like one outside scratch and temporary folders.
 public func isReviewable(_ path: String, settings: Settings) -> Bool {
     let url = URL(fileURLWithPath: path)
     guard url.pathExtension.lowercased() == "md" else { return false }
-    if settings.folders.contains(where: { path.contains("/" + $0) }) { return true }
+    if (settings.folders + settings.extraFolders).contains(where: { isInside(path, folder: $0, home: NSHomeDirectory()) }) { return true }
     let words = plainWords(url.deletingPathExtension().lastPathComponent)
     guard let last = words.last, settings.nameEndings.contains(String(last)) else { return false }
     if settings.excludedPrefixes.contains(where: { path.hasPrefix($0) }) { return false }
@@ -22,4 +22,15 @@ public func readingTime(words: Int, estimate: TimeInterval?, wordsPerMinute: Dou
     let base = Double(words) / wordsPerMinute * 60
     guard let estimate else { return base }
     return min(max(estimate, base / 2), base * 1.5)
+}
+
+/// Whether the file is somewhere in this folder. A full path or one from ~ is that one folder; anything else is matched in every project.
+/// People type these by hand, so spaces, a leading ./ and the last slash don't matter. One that would match every file matches none.
+func isInside(_ path: String, folder: String, home: String) -> Bool {
+    var folder = folder.trimmingCharacters(in: .whitespaces)
+    if folder.hasPrefix("./") { folder.removeFirst(2) }
+    while folder.hasSuffix("/") { folder.removeLast() }
+    if folder.isEmpty { return false }
+    if folder.hasPrefix("~/") { folder = home + folder.dropFirst() }
+    return folder.hasPrefix("/") ? path.hasPrefix(folder + "/") : path.contains("/" + folder + "/")
 }

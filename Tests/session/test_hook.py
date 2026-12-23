@@ -52,6 +52,13 @@ class Hook(unittest.TestCase):
         self.app("none"); self.hook("Stop")
         self.assertEqual(self.requests()[0]["documents"], [str(self.doc)])
 
+    def test_notes_any_markdown_in_a_folder_you_added(self):
+        (self.home / "settings.json").write_text(json.dumps({"extraFolders": ["work/decisions"]}))
+        doc = self.work / "decisions" / "login.md"; doc.parent.mkdir(); doc.write_text("x")
+        self.note(doc)
+        self.app("none"); self.hook("Stop")
+        self.assertEqual([r["documents"] for r in self.requests()], [[str(doc)]])
+
     def test_notes_a_spec_a_shell_command_just_wrote(self):
         old = self.work / "old-plan.md"; old.write_text("x"); os.utime(old, (time.time() - 60, time.time() - 60))
         self.hook("PostToolUse", tool_name="Bash", tool_input={"command": "echo x > x-design.md; cat old-plan.md"}, duration_ms=300)

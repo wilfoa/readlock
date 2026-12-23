@@ -132,10 +132,18 @@ ReadLock lives in the menu bar, as a small closed book. Click it to see what Rea
 
 A Markdown file counts if either is true:
 
-- it's in `docs/superpowers/specs/` or `docs/superpowers/plans/`, or
+- it's in `docs/superpowers/specs/`, `docs/superpowers/plans/`, `docs/specs/`, `docs/plans/` or `.claude/plans/`, or in a folder you added, or
 - the last word of its name is `spec`, `plan`, `design`, `rfc` or `prd`, such as `auth-design.md`. Files in temporary, scratch and `.claude` folders are left out, but Git worktrees inside `.claude/worktrees/` aren't.
 
-Claude Code's built-in plan mode doesn't trigger a lock.
+**To add your own folders,** list them in `extraFolders` in the [settings](#settings):
+
+```json
+"extraFolders": ["docs/rfcs", "~/work/decisions"]
+```
+
+Every Markdown file in them counts, whatever its name. `docs/rfcs` means that folder in any project. A path that starts with `~/` or `/` means that one folder.
+
+Claude Code's built-in plan mode has its own approval screen, and ReadLock doesn't lock before it. Plan mode saves its plans in `~/.claude/plans/`, so one can lock later, when Claude next finishes or asks you something.
 
 ## Settings
 
@@ -150,7 +158,8 @@ Choose **Open settings** from the menu bar icon, or edit `~/Library/Application 
 | `reviewWords` | `300` | How many words must change before a document locks again. Anything shorter than this also gets **Approve** |
 | `quiz` | `true` | Whether locks have the **Quiz me** button |
 | `quizModel` | `"haiku"` | The Claude model that writes the questions. `"sonnet"` and `"opus"` cost several times more |
-| `folders` | the two above | Folders whose Markdown files always count |
+| `extraFolders` | none | Your own folders whose Markdown files always count, on top of `folders` |
+| `folders` | the five above | The built-in folders. Setting this replaces them, so use `extraFolders` to add one |
 | `nameEndings` | `spec`, `plan`, `design`, `rfc`, `prd` | Last words of a file name that count |
 | `excludedFolders` | `tmp`, `temp`, `scratch`, `scratchpad`, `memory`, `.claude` | Folder names where `nameEndings` doesn't apply |
 | `excludedPrefixes` | the system's temporary folders | The same, for the start of a path |

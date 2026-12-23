@@ -2,7 +2,9 @@ import Foundation
 
 /// Read from settings.json. A missing key means its default.
 public struct Settings: Codable, Equatable, Sendable {
-    public var folders = ["docs/superpowers/specs/", "docs/superpowers/plans/"]
+    public var folders = ["docs/superpowers/specs/", "docs/superpowers/plans/", "docs/specs/", "docs/plans/", ".claude/plans/"]
+    /// Yours, on top of `folders`, so that adding one doesn't mean copying the defaults.
+    public var extraFolders: [String] = []
     public var nameEndings = ["spec", "plan", "design", "rfc", "prd"]
     public var excludedFolders = ["tmp", "temp", "scratch", "scratchpad", "memory", ".claude"]
     public var excludedPrefixes = ["/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/"]
@@ -23,6 +25,7 @@ public struct Settings: Codable, Equatable, Sendable {
             if let v = try c.decodeIfPresent(T.self, forKey: key) { value = v }
         }
         try read(.folders, &folders)
+        try read(.extraFolders, &extraFolders)
         try read(.nameEndings, &nameEndings)
         try read(.excludedFolders, &excludedFolders)
         try read(.excludedPrefixes, &excludedPrefixes)

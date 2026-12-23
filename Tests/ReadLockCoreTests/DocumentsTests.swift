@@ -30,7 +30,8 @@ import Testing
     let s = Settings()
 
     @Test(arguments: ["/r/docs/superpowers/specs/2026-a.md", "/r/docs/billing-design.md", "/r/PLAN.md",
-                      "/r/.claude/worktrees/b/docs/a-design.md", "/r/notes/api_rfc.MD", "/r/a.prd.md"])
+                      "/r/.claude/worktrees/b/docs/a-design.md", "/r/notes/api_rfc.MD", "/r/a.prd.md",
+                      "/r/docs/plans/2026-a.md", "/r/docs/specs/2026-a.md", "/Users/a/.claude/plans/1-drafts/plan-for-review.md"])
     func reviewable(_ path: String) { #expect(isReviewable(path, settings: s)) }
 
     @Test(arguments: ["/r/docs/superpowers/plans/a.txt", "/r/floorplan.md", "/private/tmp/x/a-plan.md", "/tmp/a-plan.md",
@@ -43,6 +44,32 @@ import Testing
         #expect(isReviewable("/r/x-brief.md", settings: s))
         #expect(!isReviewable("/r/x-plan.md", settings: s))
         #expect(isReviewable("/r/memory/x-brief.md", settings: s))
+    }
+
+    @Test func extraFoldersAddToTheUsualOnes() throws {
+        let s = try JSONDecoder().decode(Settings.self, from: Data(#"{"extraFolders": ["docs/rfcs/"]}"#.utf8))
+        #expect(isReviewable("/r/docs/rfcs/a.md", settings: s))
+        #expect(isReviewable("/r/docs/plans/a.md", settings: s))
+        #expect(!isReviewable("/r/docs/rfcs/a.txt", settings: s))
+        #expect(!isReviewable("/r/docs/other/a.md", settings: s))
+    }
+
+    // People type folders in different ways, and a near miss would silently never lock.
+    @Test(arguments: ["work/notes", "work/notes/", "./work/notes", "/Users/a/work/notes", "/Users/a/work/notes/", "~/work/notes", " work/notes "])
+    func aFolderCanBeWrittenInAnyUsualWay(_ folder: String) {
+        #expect(isInside("/Users/a/work/notes/deep/x.md", folder: folder, home: "/Users/a"))
+        #expect(!isInside("/Users/a/work/notes-old/x.md", folder: folder, home: "/Users/a"))
+        #expect(!isInside("/Users/a/homework/notes/x.md", folder: folder, home: "/Users/a"))
+    }
+
+    @Test func aFullPathOnlyMatchesFromTheStart() {
+        #expect(!isInside("/backup/Users/a/notes/x.md", folder: "/Users/a/notes", home: "/Users/a"))
+        #expect(!isInside("/Users/b/notes/x.md", folder: "~/notes", home: "/Users/a"))
+    }
+
+    @Test(arguments: ["", " ", "/", "./", "~", "~/"])
+    func aFolderThatWouldMatchEverythingMatchesNothing(_ folder: String) {
+        #expect(!isInside("/Users/a/x.md", folder: folder, home: "/Users/a"))
     }
 }
 
